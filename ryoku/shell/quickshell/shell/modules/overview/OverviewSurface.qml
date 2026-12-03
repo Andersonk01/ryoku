@@ -51,13 +51,27 @@ Scope {
         readonly property bool isFocused: !root.focusedMon || root.focusedMon === (root.screen ? root.screen.name : "")
         readonly property bool shown: root.active && root.available
 
-        // The zoom. It starts once the captures had a beat to land, and the layer
-        // stays mapped until it has run back to 0.
+        // The zoom. The first frames after mapping are the expensive ones (every
+        // layer and texture drawn for the first time), so the body is drawn
+        // invisibly through them and the zoom starts only once the captures had a
+        // beat to land and a few frames went out. Started earlier, the animation
+        // clock runs through that long frame and the zoom jumps its first third.
+        // The layer stays mapped until the zoom has run back to 0.
         property bool armed: false
+        property bool leadDone: false
+        property int warmFrames: 0
         Timer {
-            id: arm
+            id: lead
             interval: Motion.captureLead
-            onTriggered: win.armed = win.shown
+            onTriggered: win.leadDone = true
+        }
+        FrameAnimation {
+            running: win.shown && !win.armed
+            onTriggered: {
+                win.warmFrames++;
+                if (win.leadDone && win.warmFrames >= Motion.warmFrames)
+                    win.armed = true;
+            }
         }
         property real reveal: (win.shown && win.armed) ? 1 : 0
         Behavior on reveal {
@@ -82,20 +96,24 @@ Scope {
         Region { id: passThrough }
 
         onShownChanged: {
+            win.armed = false;
+            win.leadDone = false;
+            win.warmFrames = 0;
             if (win.shown) {
-                arm.restart();
+                lead.restart();
                 if (win.isFocused)
                     kb.forceActiveFocus();
             } else {
-                arm.stop();
-                win.armed = false;
+                lead.stop();
             }
         }
 
         Overview {
             id: body
             anchors.fill: parent
-            visible: win.armed || win.reveal > 0
+            // near-zero, not hidden: a hidden subtree is not drawn, and drawing it
+            // is what the warm-up frames are for.
+            opacity: (win.armed || win.reveal > 0) ? 1 : 0.004
             s: win.s
             screenName: root.screen ? root.screen.name : ""
             active: win.shown

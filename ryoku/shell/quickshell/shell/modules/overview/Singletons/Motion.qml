@@ -31,6 +31,8 @@ Singleton {
     readonly property var curveZoom:  Tokens.curveStandard
     readonly property var curveSlide: Tokens.curveStandard
     // The zoom starts from a picture of the screen, so it waits this long for the
-    // window captures to land rather than opening on app icons.
+    // window captures to land rather than opening on app icons, and for this many
+    // frames, so the first and heaviest one is not inside the animation.
     readonly property int captureLead: 90
+    readonly property int warmFrames: 3
 }

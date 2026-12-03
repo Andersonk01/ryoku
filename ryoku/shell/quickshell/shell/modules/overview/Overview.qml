@@ -449,31 +449,36 @@ Item {
     }
 
     // ---- the carousel ---------------------------------------------------------
-    // Each card's geometry interpolates between the screen (reveal 0) and its
-    // carousel place (reveal 1); at 0 every neighbour sits a screen away, so only
-    // the selected card is in view and it is the screen itself.
+    // A card is laid out once at its carousel size and the zoom is a scale about
+    // its corner: at reveal 0 it is scaled up to exactly the screen, at 1 it sits
+    // in the carousel. Resizing instead would redraw every rounded clip's layers
+    // on every frame. At reveal 0 the neighbours sit a screen away, out of view.
+    // The repeaters count slots and look each one up, so a rebuilt model (any
+    // window event) updates the cards in place instead of recreating them and
+    // their captures.
     Repeater {
         id: cards
-        model: root.slotModel
+        model: root.slotCount
         delegate: WorkspaceCell {
             id: card
-            required property var modelData
             required property int index
+            readonly property var slot: root.slotModel[card.index] || ({ wsId: -1, add: true })
             readonly property real offset: card.index - root.track
-            readonly property real w: root.mix(root.width, root.cardW, root.reveal)
-            readonly property real h: root.mix(root.height, root.cardH, root.reveal)
-            x: root.mix(0, (root.width - root.cardW) / 2, root.reveal) + card.offset * (card.w + root.cardGap * root.reveal)
+            readonly property real zoom: root.mix(root.width / root.cardW, 1, root.reveal)
+            width: root.cardW
+            height: root.cardH
+            transformOrigin: Item.TopLeft
+            scale: card.zoom
+            x: root.mix(0, (root.width - root.cardW) / 2, root.reveal) + card.offset * (root.cardW * card.zoom + root.cardGap * root.reveal)
             y: root.mix(0, root.cardTop, root.reveal)
-            width: card.w
-            height: card.h
             visible: Math.abs(card.offset) < 2.5
             z: 10 - Math.abs(card.offset)
             s: root.s
             ov: root
             idx: card.index
-            wsId: card.modelData.wsId
-            isAdd: card.modelData.add === true
-            radius: Theme.cardRadius * root.s * root.reveal
+            wsId: card.slot.wsId
+            isAdd: card.slot.add === true
+            radius: Theme.cardRadius * root.s
             nearness: Math.max(0, 1 - Math.abs(card.offset))
         }
     }
@@ -499,18 +504,18 @@ Item {
 
         Repeater {
             id: thumbs
-            model: root.slotModel
+            model: root.slotCount
             delegate: WorkspaceThumb {
                 id: th
-                required property var modelData
                 required property int index
+                readonly property var slot: root.slotModel[th.index] || ({ wsId: -1, add: true })
                 width: root.thumbW
                 height: root.thumbH
                 s: root.s
                 ov: root
                 idx: th.index
-                wsId: th.modelData.wsId
-                isAdd: th.modelData.add === true
+                wsId: th.slot.wsId
+                isAdd: th.slot.add === true
             }
         }
     }

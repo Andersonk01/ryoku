@@ -63,10 +63,11 @@ Item {
         }
 
         Repeater {
-            model: thumb.layout.cards
+            model: thumb.layout.cards.length
             delegate: Rectangle {
                 id: block
-                required property var modelData
+                required property int index
+                readonly property var modelData: thumb.layout.cards[block.index] || ({ fx: 0, fy: 0, fw: 0, fh: 0 })
                 x: modelData.fx * face.width
                 y: modelData.fy * face.height
                 width: Math.max(6 * thumb.s, modelData.fw * face.width)

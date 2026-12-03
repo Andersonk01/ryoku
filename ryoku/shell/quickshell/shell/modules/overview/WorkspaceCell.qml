@@ -66,30 +66,21 @@ Item {
         }
 
         Repeater {
-            model: cell.layout.cards
+            model: cell.layout.cards.length
             delegate: WindowTile {
-                required property var modelData
-                x: modelData.fx * face.width
-                y: modelData.fy * face.height
-                width: Math.max(20 * cell.s, modelData.fw * face.width)
-                height: Math.max(16 * cell.s, modelData.fh * face.height)
+                required property int index
+                readonly property var entry: cell.layout.cards[index] || ({ fx: 0, fy: 0, fw: 0, fh: 0 })
+                x: entry.fx * face.width
+                y: entry.fy * face.height
+                width: Math.max(20 * cell.s, entry.fw * face.width)
+                height: Math.max(16 * cell.s, entry.fh * face.height)
                 s: cell.s
                 ov: cell.ov
                 wsId: cell.wsId
-                win: modelData
+                win: entry
                 interactive: cell.centred && !!cell.ov && cell.ov.reveal > 0.98
-                radius: Theme.tileRadius * cell.s * (cell.ov ? cell.ov.reveal : 1)
+                radius: Theme.tileRadius * cell.s
             }
-        }
-
-        Text {
-            anchors.centerIn: parent
-            visible: !cell.isAdd && cell.layout.cards.length === 0
-            text: I18n.tr("Empty workspace")
-            color: Theme.subtle
-            font.family: Theme.font
-            font.pixelSize: 15 * cell.s
-            opacity: cell.ov ? cell.ov.reveal : 1
         }
 
         Rectangle {
@@ -107,12 +98,27 @@ Item {
             Rectangle { anchors.centerIn: parent; width: 3 * cell.s; height: 26 * cell.s; radius: width / 2; color: Theme.bright }
         }
 
-        // side cards sink back so the centred one reads as the subject.
-        Rectangle {
-            anchors.fill: parent
-            color: Theme.shadow
-            opacity: 0.45 * (1 - cell.nearness)
-        }
+    }
+
+    // Outside the clip on purpose: whatever changes per frame (the dimming as the
+    // carousel glides, the fade with the zoom) stays off the clipped layer, which
+    // is then drawn once per open.
+    Text {
+        anchors.centerIn: parent
+        visible: !cell.isAdd && cell.layout.cards.length === 0
+        text: I18n.tr("Empty workspace")
+        color: Theme.subtle
+        font.family: Theme.font
+        font.pixelSize: 15 * cell.s
+        opacity: cell.ov ? cell.ov.reveal : 1
+    }
+
+    // side cards sink back so the centred one reads as the subject.
+    Rectangle {
+        anchors.fill: parent
+        radius: cell.radius
+        color: Theme.shadow
+        opacity: 0.45 * (1 - cell.nearness)
     }
 
     Rectangle {
