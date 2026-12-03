@@ -137,14 +137,14 @@ hl.layer_rule({
 })
 
 
--- the workspace overview (qs -c overview, Super+Tab) is a full-screen layer-shell
--- expo: blur the desktop behind it so only the workspace cells and their live
--- window previews read on top. QML drives its open/close, so suppress Hyprland's
--- own layer animation (no double move).
+-- the workspace overview (Super+Tab) is a full-screen layer-shell surface that
+-- paints its own blurred wallpaper and fades it in with its open zoom. A
+-- compositor blur here would land all at once on map, so it stays off, and QML
+-- drives the open/close, so Hyprland's own layer animation is suppressed too.
 hl.layer_rule({
   name    = "overview-blur",
   match   = { namespace = "overview" },
-  blur    = not no_blur,
+  blur    = false,
   no_anim = true,
 })
 

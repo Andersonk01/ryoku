@@ -1,0 +1,205 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Widgets
+import "Singletons"
+import shell.services as Svc
+
+/**
+ * One window inside a workspace card: a one-shot capture over its app icon, at
+ * the window's real place on the desktop. On the focused card it answers the
+ * pointer like a window in GNOME's overview: hover rings it and names it, the
+ * round button closes it, a click focuses it, and a press-drag carries it to
+ * another workspace or desktop. On a side card it only shows.
+ */
+Item {
+    id: tile
+
+    property real s: 1
+    property var ov: null
+    property int wsId: -1
+    property var win: ({})
+    property bool interactive: false
+    property real radius: 0
+
+    readonly property string addr: tile.win.addr || ""
+    readonly property bool carried: !!tile.ov && tile.ov.dragging && tile.addr === tile.ov.dragAddr
+    readonly property bool hot: tile.interactive && hover.hovered && !(tile.ov && tile.ov.dragging)
+
+    opacity: tile.carried ? 0.25 : 1
+    scale: tile.hot ? 1.025 : 1
+    z: tile.hot ? 2 : 1
+    Behavior on opacity { NumberAnimation { duration: Motion.highlight } }
+    Behavior on scale { NumberAnimation { duration: Motion.fast; easing.type: Motion.easeStandard } }
+
+    HoverHandler {
+        id: hover
+        enabled: tile.interactive
+    }
+
+    ClippingRectangle {
+        id: face
+        anchors.fill: parent
+        radius: tile.radius
+        color: shot.hasContent ? "transparent" : Theme.tileBg
+
+        IconImage {
+            anchors.centerIn: parent
+            visible: !shot.hasContent
+            implicitSize: Math.max(16 * tile.s, Math.min(56 * tile.s, Math.min(tile.width, tile.height) * 0.4))
+            source: {
+                var c = tile.win.cls || "";
+                var e = c ? DesktopEntries.heuristicLookup(c) : null;
+                var p = (e && e.icon) ? Svc.Icons.path(e.icon, true) : "";
+                if (!p && c)
+                    p = Svc.Icons.path(c, true);
+                return p;
+            }
+        }
+
+        // One capture per open, not live: the overview is a momentary picker and
+        // per-frame window capture halves its frame rate. The capture outlives the
+        // open, so the closing zoom grows the same picture back into the screen.
+        ScreencopyView {
+            id: shot
+            anchors.fill: parent
+            captureSource: tile.win.tl || null
+            live: false
+        }
+
+        Connections {
+            target: tile.ov
+            // The first open captures on its own; a later one refreshes the
+            // picture kept from the last.
+            function onActiveChanged() {
+                if (tile.ov.active && shot.hasContent)
+                    shot.captureFrame();
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: -3 * tile.s
+        radius: tile.radius + 3 * tile.s
+        color: "transparent"
+        border.width: 2 * tile.s
+        border.color: Theme.brand
+        opacity: tile.hot ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Motion.fast } }
+    }
+
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 10 * tile.s
+        width: Math.min(parent.width - 20 * tile.s, label.implicitWidth + 24 * tile.s)
+        height: label.implicitHeight + 10 * tile.s
+        radius: height / 2
+        color: Qt.alpha(Theme.shadow, 0.66)
+        visible: (tile.win.title || "").length > 0 && width > 40 * tile.s
+        opacity: tile.hot ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Motion.fast } }
+
+        Text {
+            id: label
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, parent.width - 24 * tile.s)
+            text: tile.win.title || ""
+            elide: Text.ElideRight
+            color: Theme.bright
+            font.family: Theme.font
+            font.pixelSize: 12 * tile.s
+        }
+    }
+
+    MouseArea {
+        id: pointer
+        anchors.fill: parent
+        enabled: tile.interactive
+        hoverEnabled: true
+        preventStealing: true
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        cursorShape: Qt.PointingHandCursor
+        property real downX: 0
+        property real downY: 0
+        property bool armed: false
+        property int button: Qt.LeftButton
+
+        // left arms a drag-or-focus; right never drags, it enters the workspace.
+        onPressed: (m) => {
+            pointer.button = m.button;
+            pointer.armed = m.button === Qt.LeftButton;
+            pointer.downX = m.x;
+            pointer.downY = m.y;
+        }
+        onPositionChanged: (m) => {
+            if (!pointer.armed || !tile.ov)
+                return;
+            if (!tile.ov.dragging) {
+                if (Math.abs(m.x - pointer.downX) + Math.abs(m.y - pointer.downY) < 7 * tile.s)
+                    return;
+                tile.ov.dragging = true;
+                tile.ov.dragAddr = tile.addr;
+                tile.ov.dragSrcWs = tile.wsId;
+                tile.ov.dragTl = tile.win.tl || null;
+            }
+            var p = pointer.mapToItem(tile.ov, m.x, m.y);
+            tile.ov.updateDrag(p.x, p.y);
+        }
+        onReleased: {
+            if (tile.ov && tile.ov.dragging) {
+                tile.ov.commitDrop();
+                tile.ov.endDrag();
+            } else if (pointer.button === Qt.RightButton && tile.ov) {
+                tile.ov.switchWs(tile.wsId);
+            } else if (pointer.armed && tile.ov) {
+                tile.ov.focusWindow(tile.addr);
+            }
+            pointer.armed = false;
+        }
+        onCanceled: {
+            if (tile.ov)
+                tile.ov.endDrag();
+            pointer.armed = false;
+        }
+    }
+
+    Rectangle {
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 8 * tile.s
+        width: 26 * tile.s
+        height: width
+        radius: width / 2
+        color: closeArea.containsMouse ? Theme.brand : Theme.cardTop
+        border.width: 1
+        border.color: Theme.frameBorder
+        visible: tile.interactive
+        opacity: tile.hot ? 1 : 0
+        scale: tile.hot ? 1 : 0.6
+        Behavior on opacity { NumberAnimation { duration: Motion.fast } }
+        Behavior on scale { NumberAnimation { duration: Motion.fast; easing.type: Motion.easeExpo } }
+        Behavior on color { ColorAnimation { duration: Motion.highlight } }
+
+        Text {
+            anchors.centerIn: parent
+            text: "✕"
+            color: Theme.bright
+            font.family: Theme.font
+            font.pixelSize: 12 * tile.s
+            font.weight: Font.DemiBold
+        }
+
+        MouseArea {
+            id: closeArea
+            anchors.fill: parent
+            enabled: tile.hot
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: if (tile.ov) tile.ov.closeWindow(tile.addr)
+        }
+    }
+}

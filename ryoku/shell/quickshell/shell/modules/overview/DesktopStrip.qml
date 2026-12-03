@@ -2,126 +2,78 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "Singletons"
-import Ryoku.Ui.Singletons
 
 /**
- * The desktop strip along the top: each card is a "desktop", a block of
- * workspace IDs holding its own set of workspaces (Hyprland has no native
- * space-group, so a desktop is just ids [d*10+1 .. d*10+10]). Click a card to
- * view that desktop's workspaces in the grid below; the trailing card is an
- * empty desktop to move into for a different kind of work. The active desktop
- * wears the vermillion accent, the viewed one a lighter ring. Every card carries
- * the hard offset shadow. Dragging a window tile onto a card moves it to that
- * desktop (Overview drives the hit-test; this just reflects dropHot).
+ * The desktops as small pills in the overview's corner. A desktop is a block of
+ * workspace ids (the window manager has no native group), so desktop d owns ids
+ * [d*10+1 .. d*10+10]. The viewed desktop is filled in the accent, the one on
+ * screen carries a ring; the trailing "+" opens a fresh desktop. A window dragged
+ * onto a pill moves to that desktop: deskAt() resolves the pill under a point.
  */
 Row {
     id: strip
+
     property real s: 1
     property var ov: null
-    spacing: 14 * strip.s
+
+    spacing: 8 * strip.s
+
+    function deskAt(item, px, py) {
+        for (var i = 0; i < pills.count; i++) {
+            var pill = pills.itemAt(i);
+            if (!pill)
+                continue;
+            var p = pill.mapFromItem(item, px, py);
+            if (p.x >= 0 && p.y >= 0 && p.x <= pill.width && p.y <= pill.height)
+                return pill.deskIdx;
+        }
+        return strip.ov ? strip.ov.noWs : -999;
+    }
 
     Repeater {
+        id: pills
         model: strip.ov ? strip.ov.deskList : []
-        delegate: Item {
-            id: dcard
+        delegate: Rectangle {
+            id: pill
             required property var modelData
-            required property int index
-            readonly property int deskIdx: dcard.modelData
-            readonly property var dots: strip.ov ? strip.ov.deskDots(dcard.deskIdx) : []
-            readonly property bool isNew: dcard.dots.length === 0
-            readonly property bool viewed: !!strip.ov && strip.ov.viewedDesktop === dcard.deskIdx
-            readonly property bool activeD: !!strip.ov && strip.ov.activeDesktop === dcard.deskIdx
-            readonly property bool dropHot: !!strip.ov && strip.ov.dragging && strip.ov.dragTargetDesk === dcard.deskIdx
-            property bool hovered: false
-            readonly property bool lit: dcard.viewed || dcard.activeD || dcard.hovered || dcard.dropHot
+            readonly property int deskIdx: pill.modelData
+            readonly property bool isNew: !!strip.ov && strip.ov.deskDots(pill.deskIdx).length === 0
+            readonly property bool viewed: !!strip.ov && strip.ov.viewedDesktop === pill.deskIdx
+            readonly property bool onScreen: !!strip.ov && strip.ov.activeDesktop === pill.deskIdx
+            readonly property bool hot: !!strip.ov && strip.ov.dragging && strip.ov.dragTargetDesk === pill.deskIdx
 
-            width: 122 * strip.s
-            height: 58 * strip.s
+            width: Math.max(height, label.implicitWidth + 22 * strip.s)
+            height: 30 * strip.s
+            radius: height / 2
+            color: (pill.viewed || pill.hot) ? Theme.brand
+                : area.containsMouse ? Qt.alpha(Theme.bright, 0.16)
+                : Qt.alpha(Theme.shadow, 0.35)
+            border.width: (pill.onScreen && !pill.viewed) ? 2 * strip.s : 1
+            border.color: (pill.onScreen && !pill.viewed) ? Theme.brand : Theme.hair
+            Behavior on color { ColorAnimation { duration: Motion.highlight } }
 
-            // subtle hard offset shadow (small chrome; a heavy one reads as a box).
-            Rectangle {
-                x: 3 * strip.s
-                y: 3 * strip.s
-                width: face.width
-                height: face.height
-                radius: Theme.radius
-                color: Theme.shadow
-                opacity: dcard.activeD ? 0.5 : 0.32
-                antialiasing: false
-                Behavior on opacity { NumberAnimation { duration: Motion.fast } }
+            Text {
+                id: label
+                anchors.centerIn: parent
+                text: pill.isNew ? "+" : String(pill.deskIdx + 1)
+                color: Theme.bright
+                font.family: Theme.font
+                font.pixelSize: 13 * strip.s
+                font.weight: Font.DemiBold
             }
 
-            Rectangle {
-                id: face
+            MouseArea {
+                id: area
                 anchors.fill: parent
-                radius: Theme.radius
-                color: (dcard.dropHot || dcard.viewed || dcard.activeD) ? Qt.alpha(Theme.brand, 0.09) : Theme.cardBot
-                border.width: (dcard.viewed || dcard.activeD || dcard.dropHot) ? 2 : 1
-                border.color: dcard.dropHot ? Theme.brand
-                    : dcard.activeD ? Theme.brand
-                    : dcard.viewed ? Theme.vermLit
-                    : dcard.hovered ? Theme.frameBorder
-                    : Theme.border
-                Behavior on border.color { ColorAnimation { duration: Motion.highlight } }
-                Behavior on color { ColorAnimation { duration: Motion.highlight } }
-
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 7 * strip.s
-
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: dcard.isNew ? I18n.tr("NEW") : ("0" + (dcard.deskIdx + 1)).slice(-2)
-                        color: dcard.activeD ? Theme.brand : (dcard.isNew ? Theme.faint : Theme.cream)
-                        font.family: Theme.mono
-                        font.pixelSize: 13 * strip.s
-                        font.letterSpacing: 2 * strip.s
-                        font.weight: Font.DemiBold
-                    }
-
-                    // workspace dots: one per space in this desktop, filled if it
-                    // holds windows.
-                    Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 4 * strip.s
-                        visible: !dcard.isNew
-                        Repeater {
-                            model: dcard.dots
-                            delegate: Rectangle {
-                                required property var modelData
-                                width: 6 * strip.s
-                                height: 6 * strip.s
-                                radius: width / 2
-                                color: modelData ? (dcard.activeD ? Theme.brand : Theme.cream) : Theme.faint
-                            }
-                        }
-                    }
-
-                    // the "+" mark for the empty NEW desktop.
-                    Item {
-                        visible: dcard.isNew
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 14 * strip.s
-                        height: 14 * strip.s
-                        Rectangle { anchors.centerIn: parent; width: 13 * strip.s; height: 2 * strip.s; radius: 1; color: dcard.lit ? Theme.brand : Theme.faint }
-                        Rectangle { anchors.centerIn: parent; width: 2 * strip.s; height: 13 * strip.s; radius: 1; color: dcard.lit ? Theme.brand : Theme.faint }
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: dcard.hovered = true
-                    onExited: dcard.hovered = false
-                    onClicked: {
-                        if (!strip.ov)
-                            return;
-                        if (dcard.isNew)
-                            strip.ov.createDesktop();
-                        else
-                            strip.ov.switchToDesktop(dcard.deskIdx);
-                    }
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    if (!strip.ov)
+                        return;
+                    if (pill.isNew)
+                        strip.ov.createDesktop();
+                    else
+                        strip.ov.switchToDesktop(pill.deskIdx);
                 }
             }
         }

@@ -3,33 +3,34 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Widgets
 import "Singletons"
 import Ryoku.Ui.Singletons
 
 /**
- * The overview body for one monitor. Two levels, macOS-style:
+ * The overview body for one monitor, laid out like GNOME's:
  *
- *   ┌──────────────────────────────────────────────────────────┐
- *   │       [ DESKTOP 01 ] [ 02 ] [ + ]        the desktop strip  │
- *   ├──────────────────────────────────────────────────────────┤
- *   │  ┌─────┐ ┃ ┌─────┐ ┌─────┐ ┃  the viewed desktop's spaces  │
- *   │  │ 01  │ ┃2┃ 03  │ │ 04  │ +┃  as a FILMSTRIP: windowed     │
- *   │  └─────┘ ┃ └─────┘ └─────┘ ┃  spaces are full preview cells,│
- *   │          empty ones are thin numbered slats (the gaps stay  │
- *   │          visible + reachable without eating a full cell).   │
- *   └──────────────────────────────────────────────────────────┘
+ *        (1)(2)(+)      [ 01 ][ 02 ][ 03 ][ + ]        the desktop pills and
+ *                                                        the workspace strip
+ *     ┌──┐  ╭───────────────────────────────╮  ┌──┐
+ *     │01│  │   the selected workspace, its   │  │03│   a carousel: the centre
+ *     │  │  │   windows at their real place   │  │  │   card is the subject,
+ *     └──┘  ╰───────────────────────────────╯  └──┘   its neighbours peek in
  *
- * The window manager has no native "desktop" and may create a workspace only on
- * first visit, so gaps (e.g. ws3 when you hold 1,2,4) can be absent. The
- * filmstrip renders every SLOT 1..N in order regardless: a slot with windows is a
- * full live-preview cell, an empty slot is a thin number slat (click/drop creates
- * and enters it). A desktop is a block of workspace ids (desktop d owns ids
- * [d*perDesktop+1 .. d*perDesktop+perDesktop]); the strip switches which block
- * shows. Drag a window onto another slot to move it, or onto a desktop card to
- * move it to that desktop.
+ * `reveal` runs 0..1 with the open zoom. At 0 the selected card is exactly the
+ * screen; as it grows to 1 the card shrinks into the carousel, the backdrop and
+ * the strip fade in and the neighbours slide in from the edges. Closing runs it
+ * back, so the chosen workspace grows into the screen.
  *
- * Motion model: scroll / Tab move a SELECTION highlight (no switch, no flicker);
- * Enter or a click commits and closes.
+ * The window manager has no native "desktop": a desktop is a block of workspace
+ * ids (desktop d owns ids [d*perDesktop+1 .. d*perDesktop+perDesktop]). The
+ * carousel and the strip hold the viewed desktop's occupied workspaces, the one
+ * on screen, and a trailing "+" that opens the next free one.
+ *
+ * Motion model: scroll, Tab or the arrows move the SELECTION (the carousel
+ * glides, nothing switches); Enter, a click on the centred card or a second click
+ * on its thumbnail commits and closes. Drag a window onto a card, a thumbnail or
+ * a desktop pill to move it.
  */
 Item {
     id: root
@@ -39,14 +40,14 @@ Item {
     property bool active: false
     property bool dataReady: false
     property bool focusHere: false
+    property real reveal: 0
     signal requestClose()
 
     // ---- monitor geometry (logical layout coordinates) ------------------------
     readonly property var mon: Wm.outputByName(root.screenName)
-    readonly property var monObj: root.mon
-    readonly property real monScale: (root.monObj && root.monObj.scale > 0) ? root.monObj.scale : 1
-    readonly property real monLW: (root.monObj && root.monObj.width  > 0) ? root.monObj.width  / root.monScale : 2560
-    readonly property real monLH: (root.monObj && root.monObj.height > 0) ? root.monObj.height / root.monScale : 1600
+    readonly property real monScale: (root.mon && root.mon.scale > 0) ? root.mon.scale : 1
+    readonly property real monLW: (root.mon && root.mon.width  > 0) ? root.mon.width  / root.monScale : 2560
+    readonly property real monLH: (root.mon && root.mon.height > 0) ? root.mon.height / root.monScale : 1600
     // Window geometry is global layout coordinates, so the mini-map origin is the
     // output's own top-left, taken from its screen.
     readonly property var screen: {
@@ -63,6 +64,43 @@ Item {
     readonly property int activeWsId: {
         var n = (root.mon && root.mon.activeWorkspace) ? Number(root.mon.activeWorkspace) : NaN;
         return isNaN(n) ? -1 : n;
+    }
+
+    // Windows of a workspace mapped into a card, as fractions of its width and
+    // height. Positions normalise against the CONTENT BOUNDS -- the window bounding
+    // box unioned with the monitor viewport. In a normal layout that is the
+    // viewport, so a card is the plain mini-map of the screen; in the scrolling
+    // layout the off-screen columns widen it and the whole tape shows, uniformly
+    // scaled and letterboxed.
+    function windowCards(wsId) {
+        var out = { cards: [] };
+        if (!root.mon)
+            return out;
+        var vx0 = root.monX, vy0 = root.monY;
+        var cx0 = vx0, cy0 = vy0, cx1 = vx0 + root.monLW, cy1 = vy0 + root.monLH;
+        var raw = [];
+        var wins = Wm.windows;
+        for (var i = 0; i < wins.length; i++) {
+            var w = wins[i];
+            if (!w || w.workspace !== String(wsId) || w.width <= 0 || w.height <= 0)
+                continue;
+            raw.push(w);
+            cx0 = Math.min(cx0, w.x); cy0 = Math.min(cy0, w.y);
+            cx1 = Math.max(cx1, w.x + w.width); cy1 = Math.max(cy1, w.y + w.height);
+        }
+        var cw = Math.max(1, cx1 - cx0), ch = Math.max(1, cy1 - cy0);
+        var m = Math.min(1 / cw, root.aspect / ch);
+        var ox = (1 - cw * m) / 2;
+        var oy = (root.aspect - ch * m) / (2 * root.aspect);
+        for (var j = 0; j < raw.length; j++) {
+            var r = raw[j];
+            out.cards.push({
+                addr: r.id, tl: r.toplevel, cls: (r.appId || "").toLowerCase(), title: r.title || "",
+                fx: ox + (r.x - cx0) * m, fy: oy + (r.y - cy0) * m / root.aspect,
+                fw: r.width * m, fh: r.height * m / root.aspect
+            });
+        }
+        return out;
     }
 
     // ---- desktops = blocks of workspace ids -----------------------------------
@@ -112,8 +150,7 @@ Item {
     }
     readonly property int newDesktopIdx: root.maxOccDeskGlobal + 1
     // Only desktops that actually hold workspaces, then ONE trailing "add
-    // desktop" card. Empty desktops in between are never shown, so the strip
-    // stays short (no wall of blank "NEW" cards).
+    // desktop" pill.
     readonly property var deskList: {
         var out = [];
         var seen = ({});
@@ -139,18 +176,18 @@ Item {
     }
     function switchToDesktop(d) {
         root.viewedDesktop = d;
-        root.selected = 0;
+        var i = root.slotIndexOfWs(root.activeWsId);
+        root.select(i >= 0 ? i : 0);
     }
     // "Add desktop": create AND move to a brand-new desktop's first workspace,
-    // then close. Unlike switchToDesktop (which only previews in the grid), this
-    // actually takes you to the new desktop.
+    // then close. Unlike switchToDesktop (which only previews), this takes you
+    // to the new desktop.
     function createDesktop() {
         root.createAndEnterWs(root.newDesktopIdx * root.perDesktop + 1);
     }
 
     // ---- the viewed desktop's block + its occupancy ---------------------------
     readonly property int blockBase: root.viewedDesktop * root.perDesktop
-    // ids of THIS desktop present in the workspace model.
     readonly property var wsList: {
         var out = [];
         for (var i = 0; i < root.allWsIds.length; i++)
@@ -158,8 +195,8 @@ Item {
                 out.push(root.allWsIds[i]);
         return out;
     }
-    // first globally free id in this block, for the "+" add slot. If this
-    // desktop is full, fall through to the next globally empty desktop.
+    // first globally free id in this block, for the "+" slot. If this desktop is
+    // full, fall through to the next globally empty desktop.
     readonly property int newWsId: {
         var used = ({});
         for (var i = 0; i < root.globalWsIds.length; i++)
@@ -171,107 +208,90 @@ Item {
                 return id;
         return root.newDesktopIdx * root.perDesktop + 1;
     }
-    // The viewed desktop's occupied workspaces as full live cells, then ONE
-    // full-size "+" add cell. Empty / gap positions are not shown, and the add
-    // cell is always a full-size target (never a thin slat), so it is easy to
-    // hit and clicking it opens the next free workspace.
+    // The viewed desktop's occupied workspaces plus the one on screen, then ONE
+    // "+" slot that opens the next free workspace.
     readonly property var slotModel: {
         var out = [];
         for (var i = 0; i < root.wsList.length; i++) {
             var id = root.wsList[i];
             if (root.wsHasWindows(id) || id === root.activeWsId)
-                out.push({ pos: id - root.blockBase, wsId: id, add: false, full: true });
+                out.push({ wsId: id, add: false });
         }
-        out.push({ pos: out.length + 1, wsId: -1, add: true, full: true });
+        out.push({ wsId: -1, add: true });
         return out;
     }
     readonly property int slotCount: root.slotModel.length
-
-    // ---- desktop card geometry (shared with DesktopStrip + the drag hit-test) -
-    readonly property real deskCardW: 122 * root.s
-    readonly property real deskCardH: 58 * root.s
-    readonly property real deskGap: 14 * root.s
-    readonly property real stripTopMargin: 40 * root.s
-
-    // ---- layout: cells wrap into as many rows as needed, shrinking so every
-    // row fits the width AND all rows fit the height (no overflow, no scroll) ---
-    readonly property real regionTop: root.stripTopMargin + root.deskCardH + 46 * root.s
-    readonly property real regionBottom: root.height - 78 * root.s
-    readonly property real availW: root.width - 2 * (72 * root.s)
-    readonly property real availH: Math.max(150 * root.s, root.regionBottom - root.regionTop)
-    readonly property real rowGap: 18 * root.s
-    readonly property real thinRatio: 0.42  // a thin slat's width = full cell * this
-
-    // Pack the slots into rows for a given full-cell height h, greedily wrapping
-    // when the next cell would overflow availW. Returns the rows (each a list of
-    // slot indices) and the total block height, or null if a single cell can't
-    // even fit the width. Full cells are h/aspect wide; thin slats are narrower.
-    function packRows(h) {
-        var fw = h / root.aspect;
-        var tw = fw * root.thinRatio;
-        var rows = [], row = [], rowW = 0;
-        for (var i = 0; i < root.slotModel.length; i++) {
-            var w = root.slotModel[i].full ? fw : tw;
-            if (w > root.availW)
-                return null;
-            var add = (row.length > 0 ? root.rowGap : 0) + w;
-            if (rowW + add > root.availW && row.length > 0) {
-                rows.push(row); row = []; rowW = 0; add = w;
-            }
-            row.push(i); rowW += add;
-        }
-        if (row.length > 0) rows.push(row);
-        var blockH = rows.length * h + Math.max(0, rows.length - 1) * root.rowGap;
-        return { rows: rows, blockH: blockH };
+    function slotWs(i) {
+        var slot = root.slotModel[i];
+        return !slot ? root.noWs : (slot.add ? root.newWsId : slot.wsId);
     }
-    // Largest full-cell height (capped) whose packing fits the height budget.
-    // Search downward in fixed steps; monotone, so the first fit is the biggest.
-    readonly property var lay: {
-        var hi = Math.min(root.availH, 460 * root.s);
-        var lo = 132 * root.s;
-        var step = 6 * root.s;
-        var chosen = null, chosenH = lo;
-        for (var h = hi; h >= lo; h -= step) {
-            var p = root.packRows(h);
-            if (p && p.blockH <= root.availH) { chosen = p; chosenH = h; break; }
-        }
-        if (!chosen) { chosen = root.packRows(lo) || { rows: [[]], blockH: lo }; chosenH = lo; }
-        // place each slot: rows centred horizontally, block centred vertically.
-        var fw = chosenH / root.aspect;
-        var tw = fw * root.thinRatio;
-        var items = [];
-        var y0 = Math.max(0, (root.availH - chosen.blockH) / 2);
-        for (var r = 0; r < chosen.rows.length; r++) {
-            var ids = chosen.rows[r];
-            var rw = 0;
-            for (var a = 0; a < ids.length; a++)
-                rw += (root.slotModel[ids[a]].full ? fw : tw) + (a > 0 ? root.rowGap : 0);
-            var x = (root.availW - rw) / 2;
-            var yy = y0 + r * (chosenH + root.rowGap);
-            for (var c = 0; c < ids.length; c++) {
-                var w = root.slotModel[ids[c]].full ? fw : tw;
-                items[ids[c]] = { x: x, y: yy, w: w, h: chosenH };
-                x += w + root.rowGap;
-            }
-        }
-        return { items: items, cellH: chosenH, width: root.availW, height: chosen.blockH };
-    }
+
+    // ---- layout ---------------------------------------------------------------
+    readonly property real thumbH: Math.round(Math.min(root.height * 0.09, 96 * root.s))
+    readonly property real thumbW: Math.round(root.thumbH / root.aspect)
+    readonly property real thumbGap: 16 * root.s
+    readonly property real stripTop: 30 * root.s
+    readonly property real regionTop: root.stripTop + root.thumbH + 44 * root.s
+    readonly property real regionBottom: root.height - 48 * root.s
+    readonly property real cardH: Math.max(120 * root.s, Math.min(root.regionBottom - root.regionTop, root.width * 0.66 * root.aspect))
+    readonly property real cardW: root.cardH / root.aspect
+    readonly property real cardGap: 44 * root.s
+    readonly property real cardTop: root.regionTop + (root.regionBottom - root.regionTop - root.cardH) / 2
+
+    function mix(a, b, t) { return a + (b - a) * t; }
 
     // ---- selection: scroll / Tab move it, Enter or click commits -------------
     property int selected: 0
+    // the carousel position, gliding after `selected`; a card's distance from it
+    // places and dims the card.
+    property real track: 0
+    NumberAnimation {
+        id: glide
+        target: root
+        property: "track"
+        duration: Motion.slide
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Motion.curveSlide
+    }
+    onSelectedChanged: {
+        glide.stop();
+        glide.from = root.track;
+        glide.to = root.selected;
+        glide.start();
+    }
+    function select(i) {
+        if (i >= 0 && i < root.slotCount)
+            root.selected = i;
+    }
+
     property bool seeded: false
     function trySeed() {
         if (root.seeded || !root.dataReady || root.activeWsId <= 0)
             return;
         root.viewedDesktop = root.activeDesktop;
         root.selected = Math.max(0, root.slotIndexOfWs(root.activeWsId));
+        glide.stop();
+        root.track = root.selected;
         root.seeded = true;
     }
     onDataReadyChanged: root.trySeed()
-    onActiveWsIdChanged: root.trySeed()
-    // Re-seed each time the expo opens so the selection lands on the CURRENT
-    // active workspace, not the one left over from the previous open. A fresh
-    // instance got this for free; a resident one must reset it per show.
+    // A workspace swipe while the overview is up moves the screen underneath:
+    // the carousel follows it.
+    onActiveWsIdChanged: {
+        if (!root.seeded) {
+            root.trySeed();
+            return;
+        }
+        if (!root.active)
+            return;
+        if (root.activeDesktop !== root.viewedDesktop)
+            root.viewedDesktop = root.activeDesktop;
+        var i = root.slotIndexOfWs(root.activeWsId);
+        if (i >= 0)
+            root.selected = i;
+    }
+    // Re-seed each time the overview opens so the zoom starts from the workspace
+    // on screen, not the one left selected by the previous open.
     onActiveChanged: {
         if (root.active) {
             root.seeded = false;
@@ -298,21 +318,31 @@ Item {
         root.switchToDesktop(list[nx]);
     }
     function activateSelected() {
-        if (root.selected < 0 || root.selected >= root.slotModel.length)
-            return;
         var slot = root.slotModel[root.selected];
+        if (!slot)
+            return;
         if (slot.add)
             root.createAndEnterWs(root.newWsId);
         else
             root.switchWs(slot.wsId);
+    }
+    // Esc and a click on bare backdrop: back to the workspace on screen, so the
+    // closing zoom lands where the desktop actually is.
+    function dismiss() {
+        if (root.viewedDesktop !== root.activeDesktop)
+            root.viewedDesktop = root.activeDesktop;
+        var i = root.slotIndexOfWs(root.activeWsId);
+        if (i >= 0)
+            root.selected = i;
+        root.requestClose();
     }
 
     // ---- actions --------------------------------------------------------------
     // Actions that dismiss the overview are DEFERRED until after it closes. The
     // overlay holds an exclusive keyboard grab; releasing it on close refocuses
     // the previously active window, which would undo a workspace/window switch
-    // issued while the overlay was still up (you would land back where you
-    // started). So: close first, then run the switch once the grab is released.
+    // issued while the overlay was still up. So: close first, then switch once
+    // the grab is released. The closing zoom covers the switch.
     property var pendingCommit: null
     Timer {
         id: commitTimer
@@ -336,8 +366,6 @@ Item {
         });
     }
     function createAndEnterWs(id) {
-        // No neutral focus-output action, so entering the workspace also moves
-        // the shown output to the one that owns it.
         root.commitOnClose(function () {
             Wm.focusWorkspace(String(id));
         });
@@ -384,14 +412,15 @@ Item {
     function updateDrag(rx, ry) {
         root.dragX = rx;
         root.dragY = ry;
-        var d = root.deskAtRoot(rx, ry);
+        var d = desks.deskAt(root, rx, ry);
         if (d !== root.noWs) {
             root.dragTargetDesk = d;
             root.dragTargetWs = root.noWs;
-        } else {
-            root.dragTargetDesk = root.noWs;
-            root.dragTargetWs = root.targetAtRoot(rx, ry);
+            return;
         }
+        root.dragTargetDesk = root.noWs;
+        var ws = root.slotUnder(thumbs, rx, ry);
+        root.dragTargetWs = ws !== root.noWs ? ws : root.slotUnder(cards, rx, ry);
     }
     function commitDrop() {
         if (root.dragTargetDesk !== root.noWs && root.dragTargetDesk !== root.deskOf(root.dragSrcWs))
@@ -399,178 +428,124 @@ Item {
         else if (root.dragTargetWs !== root.noWs && root.dragTargetWs !== root.dragSrcWs)
             root.moveWindow(root.dragAddr, root.dragTargetWs);
     }
-    // resolve the slot under a point (in gridWrap coords) against the wrapped
-    // layout boxes. Empty slots map to their real id (creates on drop).
-    function cellAt(px, py) {
-        var it = root.lay.items;
-        for (var i = 0; i < root.slotModel.length; i++) {
-            var b = it[i];
-            if (b && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
-                var slot = root.slotModel[i];
-                return slot.add ? root.newWsId : slot.wsId;
-            }
+    // the workspace whose thumbnail or card lies under a point in root coords.
+    function slotUnder(rep, px, py) {
+        for (var i = 0; i < rep.count; i++) {
+            var it = rep.itemAt(i);
+            if (!it || !it.visible)
+                continue;
+            var p = it.mapFromItem(root, px, py);
+            if (p.x >= 0 && p.y >= 0 && p.x <= it.width && p.y <= it.height)
+                return root.slotWs(i);
         }
         return root.noWs;
     }
-    function targetAtRoot(px, py) {
-        return root.cellAt(px - gridWrap.x, py - gridWrap.y);
-    }
-    function deskAtRoot(px, py) {
-        var lx = px - stripWrap.x;
-        var ly = py - stripWrap.y;
-        if (ly < 0 || ly > root.deskCardH || lx < 0)
-            return root.noWs;
-        var unit = root.deskCardW + root.deskGap;
-        var i = Math.floor(lx / unit);
-        if (lx - i * unit > root.deskCardW)
-            return root.noWs;
-        if (i < 0 || i >= root.deskList.length)
-            return root.noWs;
-        return root.deskList[i];
+
+    // ---- backdrop -------------------------------------------------------------
+    Backdrop {
+        anchors.fill: parent
+        reveal: root.reveal
+        onDismissed: root.dismiss()
     }
 
-    // ---- poster mark, top-left ------------------------------------------------
-    Row {
-        id: mark
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.leftMargin: 52 * root.s
-        anchors.topMargin: 46 * root.s
-        spacing: 11 * root.s
-
-        BrandMark {
-            anchors.verticalCenter: parent.verticalCenter
-            size: 20 * root.s
-        }
-        Column {
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 1 * root.s
-            Text {
-                text: I18n.tr("OVERVIEW")
-                color: Theme.cream
-                font.family: Theme.mono
-                font.pixelSize: 12 * root.s
-                font.letterSpacing: 3 * root.s
-                font.weight: Font.DemiBold
-            }
-            Text {
-                text: I18n.tr("DESKTOP %1").arg(("0" + (root.viewedDesktop + 1)).slice(-2))
-                color: Theme.faint
-                font.family: Theme.mono
-                font.pixelSize: 9 * root.s
-                font.letterSpacing: 2 * root.s
-            }
-        }
-    }
-
-    // ---- desktop strip (top centre) -------------------------------------------
-    Item {
-        id: stripWrap
-        x: (root.width - stripInner.width) / 2
-        y: root.stripTopMargin
-        width: stripInner.width
-        height: root.deskCardH
-        DesktopStrip {
-            id: stripInner
+    // ---- the carousel ---------------------------------------------------------
+    // Each card's geometry interpolates between the screen (reveal 0) and its
+    // carousel place (reveal 1); at 0 every neighbour sits a screen away, so only
+    // the selected card is in view and it is the screen itself.
+    Repeater {
+        id: cards
+        model: root.slotModel
+        delegate: WorkspaceCell {
+            id: card
+            required property var modelData
+            required property int index
+            readonly property real offset: card.index - root.track
+            readonly property real w: root.mix(root.width, root.cardW, root.reveal)
+            readonly property real h: root.mix(root.height, root.cardH, root.reveal)
+            x: root.mix(0, (root.width - root.cardW) / 2, root.reveal) + card.offset * (card.w + root.cardGap * root.reveal)
+            y: root.mix(0, root.cardTop, root.reveal)
+            width: card.w
+            height: card.h
+            visible: Math.abs(card.offset) < 2.5
+            z: 10 - Math.abs(card.offset)
             s: root.s
             ov: root
+            idx: card.index
+            wsId: card.modelData.wsId
+            isAdd: card.modelData.add === true
+            radius: Theme.cardRadius * root.s * root.reveal
+            nearness: Math.max(0, 1 - Math.abs(card.offset))
         }
     }
 
-    // ---- the wrapped grid -----------------------------------------------------
-    // gridWrap spans the whole available region; each cell is placed absolutely
-    // from lay.items (rows centred, block centred), so hit-test == render.
-    Item {
-        id: gridWrap
-        x: 72 * root.s
-        y: root.regionTop
-        width: root.availW
-        height: root.availH
+    // ---- desktop pills + workspace strip ----------------------------------------
+    DesktopStrip {
+        id: desks
+        x: 32 * root.s
+        y: root.stripTop + (root.thumbH - height) / 2 + root.mix(-24 * root.s, 0, root.reveal)
+        s: root.s
+        ov: root
+        opacity: root.reveal * root.reveal
+        z: 20
+    }
+
+    Row {
+        id: strip
+        x: (root.width - width) / 2
+        y: root.mix(-root.thumbH - root.stripTop, root.stripTop, root.reveal)
+        spacing: root.thumbGap
+        opacity: root.reveal * root.reveal
+        z: 20
 
         Repeater {
+            id: thumbs
             model: root.slotModel
-            delegate: WorkspaceCell {
-                id: cell
+            delegate: WorkspaceThumb {
+                id: th
                 required property var modelData
                 required property int index
-                readonly property var box: root.lay.items[cell.index] || ({ x: 0, y: 0, w: 10, h: 10 })
-                x: cell.box.x
-                y: cell.box.y
-                width: cell.box.w
-                height: cell.box.h
+                width: root.thumbW
+                height: root.thumbH
                 s: root.s
                 ov: root
-                idx: cell.index
-                wsId: cell.modelData.wsId
-                isAdd: cell.modelData.add === true
-                full: cell.modelData.full === true
-                selected: root.selected === cell.index
-                Behavior on x { enabled: cell.appeared; NumberAnimation { duration: Motion.standard; easing.type: Motion.easeExpo } }
-                Behavior on y { enabled: cell.appeared; NumberAnimation { duration: Motion.standard; easing.type: Motion.easeExpo } }
+                idx: th.index
+                wsId: th.modelData.wsId
+                isAdd: th.modelData.add === true
             }
         }
     }
 
-    // ---- footer hint ----------------------------------------------------------
-    Text {
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 38 * root.s
-        text: I18n.tr("SCROLL / TAB  CYCLE      ALT+TAB  DESKTOP      DRAG  MOVE      \u2715  CLOSE      R-CLICK / ENTER  GO      ESC  DISMISS")
-        color: Theme.faint
-        font.family: Theme.mono
-        font.pixelSize: 10 * root.s
-        font.letterSpacing: 2 * root.s
-        opacity: 0.85
-    }
-
+    // ---- scroll and two-finger swipes move the selection ----------------------
+    property real wheelAcc: 0
     WheelHandler {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: (e) => {
-            if (e.angleDelta.y === 0) return;
-            root.cycle(e.angleDelta.y < 0 ? 1 : -1);
+            var d = Math.abs(e.angleDelta.x) > Math.abs(e.angleDelta.y) ? e.angleDelta.x : e.angleDelta.y;
+            root.wheelAcc += d;
+            while (root.wheelAcc <= -120) { root.cycle(1); root.wheelAcc += 120; }
+            while (root.wheelAcc >= 120) { root.cycle(-1); root.wheelAcc -= 120; }
         }
     }
 
     // ---- carried-window ghost -------------------------------------------------
-    Item {
-        anchors.fill: parent
+    ClippingRectangle {
+        visible: root.dragging
         z: 100
+        width: 180 * root.s
+        height: Math.round(180 * root.s * root.aspect)
+        x: root.dragX - width / 2
+        y: root.dragY - height / 2
+        radius: Theme.tileRadius * root.s
+        color: Theme.tileBg
+        border.width: 2 * root.s
+        border.color: Theme.brand
+        contentInsideBorder: true
 
-        Rectangle {
-            visible: ghost.visible
-            width: ghost.width
-            height: ghost.height
-            x: ghost.x + 8 * root.s
-            y: ghost.y + 8 * root.s
-            radius: Theme.radius
-            color: Theme.shadow
-            opacity: 0.8
-            antialiasing: false
-        }
-
-        Rectangle {
-            id: ghost
-            visible: root.dragging
-            width: 150 * root.s
-            height: Math.round(150 * root.s * root.aspect)
-            x: root.dragX - width / 2
-            y: root.dragY - height / 2
-            radius: Theme.radius
-            color: Theme.tileBg
-            border.width: 2
-            border.color: Theme.brand
-            antialiasing: true
-            scale: root.dragging ? 1 : 0.9
-            Behavior on scale { NumberAnimation { duration: Motion.fast; easing.type: Motion.easeExpo } }
-
-            ScreencopyView {
-                anchors.fill: parent
-                anchors.margins: 2
-                captureSource: root.dragTl
-                live: false
-                visible: root.dragTl !== null
-            }
+        ScreencopyView {
+            anchors.fill: parent
+            captureSource: root.dragTl
+            live: false
+            visible: root.dragTl !== null
         }
     }
 }

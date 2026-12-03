@@ -8,14 +8,14 @@ import "Singletons"
 import "../../services/lib/screens.js" as Screens
 
 /**
- * Ryoku workspace overview: a full-screen expo, migrated to a per-monitor module
- * entry the single resident shell instantiates once per screen. The compositor
- * blurs the desktop behind the "overview" layer (a compositor rule keyed on the
- * layer namespace), so only the workspace cells and their live
- * window previews read on top. This screen shows its own workspaces as scaled
- * mini-desktops; only the focused monitor grabs the keyboard. Click a cell to
- * switch, click a window to focus, drag a window onto another cell to move it,
- * scroll or Tab/arrows to cycle, Esc or click-out to dismiss.
+ * Ryoku workspace overview: a full-screen layer the single resident shell
+ * instantiates once per screen. Opening is one zoom: the workspace on screen
+ * shrinks into a card of a carousel over the blurred wallpaper, and closing grows
+ * the chosen card back into the screen. `reveal` carries that zoom from 0 to 1
+ * and every part of the body is placed from it. Only the focused monitor grabs
+ * the keyboard. Click a card or thumbnail to select and again to enter, click a
+ * window to focus it, drag a window to move it, scroll or Tab/arrows to cycle,
+ * Esc or click-out to dismiss.
  *
  * `active` drives the reveal and window mapping; the controller binds it to this
  * monitor's ShellState.overviewOpen. `screen` is the monitor this surface draws
@@ -51,53 +51,59 @@ Scope {
         readonly property bool isFocused: !root.focusedMon || root.focusedMon === (root.screen ? root.screen.name : "")
         readonly property bool shown: root.active && root.available
 
+        // The zoom. It starts once the captures had a beat to land, and the layer
+        // stays mapped until it has run back to 0.
+        property bool armed: false
+        Timer {
+            id: arm
+            interval: Motion.captureLead
+            onTriggered: win.armed = win.shown
+        }
+        property real reveal: (win.shown && win.armed) ? 1 : 0
+        Behavior on reveal {
+            NumberAnimation {
+                duration: Motion.zoom
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Motion.curveZoom
+            }
+        }
+
         screen: root.screen
-        visible: shown || closing.running
+        visible: win.shown || win.reveal > 0
         color: "transparent"
         exclusiveZone: 0
         WlrLayershell.namespace: "overview"
         WlrLayershell.layer: WlrLayer.Overlay
         // Only the focused monitor grabs the keyboard, so keys never double-fire.
-        WlrLayershell.keyboardFocus: (shown && isFocused) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: (win.shown && win.isFocused) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         anchors { top: true; bottom: true; left: true; right: true }
+        // While the closing zoom runs the pointer already belongs to the desktop.
+        mask: win.shown ? null : passThrough
+        Region { id: passThrough }
 
-        // Hold the layer mapped through the outro, then unmap once it settles.
-        Timer { id: closing; interval: Motion.window; repeat: false }
         onShownChanged: {
-            if (shown) {
-                if (isFocused)
+            if (win.shown) {
+                arm.restart();
+                if (win.isFocused)
                     kb.forceActiveFocus();
             } else {
-                closing.restart();
+                arm.stop();
+                win.armed = false;
             }
-        }
-
-        // Dim scrim over the (compositor-blurred) desktop; click-out dismisses.
-        Rectangle {
-            anchors.fill: parent
-            color: Qt.rgba(0, 0, 0, 0.32)
-            opacity: win.shown ? 1 : 0
-            visible: opacity > 0.001
-            Behavior on opacity { NumberAnimation { duration: Motion.window; easing.type: Motion.easeStandard } }
-            MouseArea { anchors.fill: parent; onClicked: root.hide() }
         }
 
         Overview {
             id: body
             anchors.fill: parent
+            visible: win.armed || win.reveal > 0
             s: win.s
             screenName: root.screen ? root.screen.name : ""
             active: win.shown
+            reveal: win.reveal
             // The resident models are warm, so data is ready without polling.
             dataReady: true
             focusHere: win.isFocused
             onRequestClose: root.hide()
-
-            // reveal: fade + a small scale settle, like the launcher window.
-            opacity: win.shown ? 1 : 0
-            scale: win.shown ? 1 : 0.97
-            Behavior on opacity { NumberAnimation { duration: Motion.window; easing.type: Motion.easeStandard } }
-            Behavior on scale { NumberAnimation { duration: Motion.window; easing.type: Motion.easeExpo } }
         }
 
         // Keyboard: only the focused monitor's window handles keys.
@@ -111,18 +117,14 @@ Scope {
                 var alt = (e.modifiers & Qt.AltModifier) !== 0;
                 var shift = (e.modifiers & Qt.ShiftModifier) !== 0;
                 if (e.key === Qt.Key_Escape) {
-                    root.hide(); e.accepted = true;
+                    body.dismiss(); e.accepted = true;
                 } else if (alt && (e.key === Qt.Key_Tab || e.key === Qt.Key_Right || e.key === Qt.Key_Backtab || e.key === Qt.Key_Left)) {
-                    // Super+Alt+Tab: step across DESKTOPS (the top strip).
+                    // Super+Alt+Tab: step across DESKTOPS (the pills).
                     body.cycleDesktop((shift || e.key === Qt.Key_Backtab || e.key === Qt.Key_Left) ? -1 : 1);
                     e.accepted = true;
-                } else if (e.key === Qt.Key_Tab || e.key === Qt.Key_Right) {
+                } else if (e.key === Qt.Key_Tab || e.key === Qt.Key_Right || e.key === Qt.Key_Down) {
                     body.cycle(shift ? -1 : 1); e.accepted = true;
-                } else if (e.key === Qt.Key_Backtab || e.key === Qt.Key_Left) {
-                    body.cycle(-1); e.accepted = true;
-                } else if (e.key === Qt.Key_Down) {
-                    body.cycle(1); e.accepted = true;
-                } else if (e.key === Qt.Key_Up) {
+                } else if (e.key === Qt.Key_Backtab || e.key === Qt.Key_Left || e.key === Qt.Key_Up) {
                     body.cycle(-1); e.accepted = true;
                 } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
                     body.activateSelected(); e.accepted = true;
