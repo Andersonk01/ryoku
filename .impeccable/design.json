@@ -1,0 +1,641 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T21:10:51.224429+00:00",
+  "title": "Design System: Ryoku Overview, City Pop Sleeve",
+  "extensions": {
+    "scope": "Records the visual world of the workspace overview only (ryoku/shell/quickshell/shell/modules/overview/). The rest of the Ryoku desktop follows docs/ui-ux.md.",
+    "platform": "Qt Quick / QML on Quickshell 0.3, Qt 6.11. Token sources: Singletons/Theme.qml, Singletons/Daylight.qml, Singletons/Motion.qml. All px values are multiplied by the surface scale s at runtime.",
+    "colorMeta": {
+      "coral": {
+        "role": "primary",
+        "displayName": "Sleeve Coral",
+        "canonical": "#f08c78",
+        "qmlSource": "Theme.coral",
+        "tonalRamp": [
+          "#1f0000",
+          "#441109",
+          "#6d2a1e",
+          "#984434",
+          "#be6654",
+          "#dc8e7e",
+          "#f9b7a8",
+          "#ffe0d5"
+        ],
+        "oklch": "oklch(74.2% 0.126 32.2)"
+      },
+      "peach": {
+        "role": "primary",
+        "displayName": "Haze Peach",
+        "canonical": "#f6c7a6",
+        "qmlSource": "Theme.peach",
+        "tonalRamp": [
+          "#160700",
+          "#351f0e",
+          "#583a24",
+          "#7d583c",
+          "#a0795c",
+          "#c09d84",
+          "#e0c3ae",
+          "#ffe9d9"
+        ],
+        "oklch": "oklch(86.3% 0.069 56.7)"
+      },
+      "aqua": {
+        "role": "secondary",
+        "displayName": "Pool Aqua",
+        "canonical": "#62d6cf",
+        "qmlSource": "Theme.aqua",
+        "tonalRamp": [
+          "#001110",
+          "#002f2c",
+          "#004f4c",
+          "#00726d",
+          "#20958f",
+          "#62b6b0",
+          "#96d8d3",
+          "#c8faf6"
+        ],
+        "oklch": "oklch(80.7% 0.106 189.9)"
+      },
+      "foam": {
+        "role": "secondary",
+        "displayName": "Sea Foam",
+        "canonical": "#bff4ef",
+        "qmlSource": "Theme.foam",
+        "tonalRamp": [
+          "#000f0d",
+          "#0e2a28",
+          "#254947",
+          "#3d6b67",
+          "#5f8c88",
+          "#87aeaa",
+          "#b1d1ce",
+          "#dbf5f2"
+        ],
+        "oklch": "oklch(92.9% 0.054 189.1)"
+      },
+      "lavender": {
+        "role": "tertiary",
+        "displayName": "Sleeve Lavender",
+        "canonical": "#9b8fd6",
+        "qmlSource": "Theme.lavender",
+        "tonalRamp": [
+          "#0c061e",
+          "#261e42",
+          "#433969",
+          "#625693",
+          "#8378b8",
+          "#a59cd4",
+          "#c9c2f2",
+          "#eee9ff"
+        ],
+        "oklch": "oklch(68.8% 0.104 291.2)"
+      },
+      "cobalt": {
+        "role": "tertiary",
+        "displayName": "Sleeve Cobalt",
+        "canonical": "#2f53c4",
+        "qmlSource": "Theme.cobalt (and Daylight 12:00 sky top)",
+        "tonalRamp": [
+          "#010330",
+          "#0b1c5c",
+          "#1e398c",
+          "#3457bf",
+          "#537be6",
+          "#7ba1fe",
+          "#a6c7ff",
+          "#d3eeff"
+        ],
+        "oklch": "oklch(48.6% 0.181 266.2)"
+      },
+      "navy": {
+        "role": "neutral",
+        "displayName": "Midnight Navy",
+        "canonical": "#0e1638",
+        "qmlSource": "Theme.navy / Theme.ink",
+        "tonalRamp": [
+          "#060a19",
+          "#1d243a",
+          "#37415e",
+          "#536085",
+          "#7481a8",
+          "#98a4c7",
+          "#bec8e6",
+          "#e6eeff"
+        ],
+        "oklch": "oklch(21.6% 0.067 270.0)"
+      },
+      "chrome": {
+        "role": "neutral",
+        "displayName": "Sleeve Chrome",
+        "canonical": "#f7f4ee",
+        "qmlSource": "Theme.chrome",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262522",
+          "#44423e",
+          "#63615c",
+          "#84827d",
+          "#a7a5a0",
+          "#cbc9c5",
+          "#f0eeeb"
+        ],
+        "oklch": "oklch(96.8% 0.009 84.6)"
+      },
+      "tile-bg": {
+        "role": "neutral",
+        "displayName": "Tile Night",
+        "canonical": "#17204a",
+        "qmlSource": "Theme.tileBg",
+        "tonalRamp": [
+          "#060a1b",
+          "#1c233d",
+          "#364063",
+          "#525f8b",
+          "#7280af",
+          "#96a4cc",
+          "#bdc8eb",
+          "#e5eeff"
+        ],
+        "oklch": "oklch(26.2% 0.079 271.0)"
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Ink Soft",
+        "canonical": "#0e1638d9",
+        "qmlSource": "Theme.inkSoft = Qt.alpha(navy, 0.85); components' default secondary ink, overridden in the scene (Overview.seaInkSoft = Theme.ink by day, chrome 0.9 at night; Overview.deepInkSoft on the deep band)",
+        "tonalRamp": [
+          "#060a19",
+          "#1d243a",
+          "#37415e",
+          "#536085",
+          "#7481a8",
+          "#98a4c7",
+          "#bec8e6",
+          "#e6eeff"
+        ],
+        "oklch": "oklch(21.6% 0.067 270.0)"
+      },
+      "shadow-ink": {
+        "role": "neutral",
+        "displayName": "Shadow Ink",
+        "canonical": "#0e163833",
+        "qmlSource": "Theme.shadowInk = Qt.alpha(navy, 0.2)",
+        "tonalRamp": [
+          "#060a19",
+          "#1d243a",
+          "#37415e",
+          "#536085",
+          "#7481a8",
+          "#98a4c7",
+          "#bec8e6",
+          "#e6eeff"
+        ],
+        "oklch": "oklch(21.6% 0.067 270.0)"
+      },
+      "navy-veil": {
+        "role": "neutral",
+        "displayName": "Navy Veil",
+        "canonical": "#0e16388c",
+        "qmlSource": "Qt.alpha(Theme.navy, 0.55) (Sky 09/12/15 hour chips, ClockBlock weather chip)",
+        "tonalRamp": [
+          "#060a19",
+          "#1d243a",
+          "#37415e",
+          "#536085",
+          "#7481a8",
+          "#98a4c7",
+          "#bec8e6",
+          "#e6eeff"
+        ],
+        "oklch": "oklch(21.6% 0.067 270.0)"
+      },
+      "navy-veil-strong": {
+        "role": "neutral",
+        "displayName": "Navy Veil Strong",
+        "canonical": "#0e1638b8",
+        "qmlSource": "Qt.alpha(Theme.navy, 0.72) (Sun 06/18 hour chips; WindowTile title capsule and close disc via Theme.shadow)",
+        "tonalRamp": [
+          "#060a19",
+          "#1d243a",
+          "#37415e",
+          "#536085",
+          "#7481a8",
+          "#98a4c7",
+          "#bec8e6",
+          "#e6eeff"
+        ],
+        "oklch": "oklch(21.6% 0.067 270.0)"
+      },
+      "chrome-soft": {
+        "role": "neutral",
+        "displayName": "Chrome Soft",
+        "canonical": "#f7f4eedb",
+        "qmlSource": "Overview.deepInkSoft = Qt.alpha(Theme.chrome, 0.86)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262522",
+          "#44423e",
+          "#63615c",
+          "#84827d",
+          "#a7a5a0",
+          "#cbc9c5",
+          "#f0eeeb"
+        ],
+        "oklch": "oklch(96.8% 0.009 84.6)"
+      },
+      "chrome-subtle": {
+        "role": "neutral",
+        "displayName": "Chrome Subtle",
+        "canonical": "#f7f4eec7",
+        "qmlSource": "Theme.subtle = Qt.alpha(chrome, 0.78)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262522",
+          "#44423e",
+          "#63615c",
+          "#84827d",
+          "#a7a5a0",
+          "#cbc9c5",
+          "#f0eeeb"
+        ],
+        "oklch": "oklch(96.8% 0.009 84.6)"
+      },
+      "chrome-line": {
+        "role": "neutral",
+        "displayName": "Chrome Line",
+        "canonical": "#f7f4ee57",
+        "qmlSource": "Theme.line = Qt.alpha(chrome, 0.34)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262522",
+          "#44423e",
+          "#63615c",
+          "#84827d",
+          "#a7a5a0",
+          "#cbc9c5",
+          "#f0eeeb"
+        ],
+        "oklch": "oklch(96.8% 0.009 84.6)"
+      },
+      "chrome-line-strong": {
+        "role": "neutral",
+        "displayName": "Chrome Line Strong",
+        "canonical": "#f7f4ee99",
+        "qmlSource": "Theme.lineStrong = Qt.alpha(chrome, 0.6)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262522",
+          "#44423e",
+          "#63615c",
+          "#84827d",
+          "#a7a5a0",
+          "#cbc9c5",
+          "#f0eeeb"
+        ],
+        "oklch": "oklch(96.8% 0.009 84.6)"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The clock only: Michroma at round(height * 0.105), chrome, with its flat cast shadow."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The date under the clock (Theme.fTitle, Medium)."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Workspace numbers under each card (Theme.fNum)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Empty-workspace line on a card (Theme.fLead); Michroma at this size, tracked 2.4px, for the AM/PM meridiem."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Values, focused window title, song credit, weather, desktop pill numbers (Theme.fBody, Medium)."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Window counts, notes, window title pill (Theme.fSmall); Paused on the progress line at Medium."
+      },
+      "arc-hour": {
+        "displayName": "Arc Hour",
+        "purpose": "06/09/12/15/18 on the sun arc (Theme.fMicro, tracking 1px), chrome: 09/12/15 on a navy-veil capsule (Sky.qml), 06/18 on a navy-veil-strong capsule in the sun layer (Sun.qml)."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Tracked uppercase micro labels: rail labels, DESKTOP, focused app name, media times (Theme.fMicro, Theme.trackMicro)."
+      }
+    },
+    "fonts": [
+      {
+        "family": "Michroma",
+        "file": "fonts/Michroma-Regular.ttf",
+        "license": "SIL OFL"
+      },
+      {
+        "family": "Zen Maru Gothic",
+        "files": [
+          "fonts/ZenMaruGothic-Regular.ttf",
+          "fonts/ZenMaruGothic-Medium.ttf"
+        ],
+        "license": "SIL OFL"
+      }
+    ],
+    "daylight": {
+      "source": "Singletons/Daylight.qml",
+      "interpolation": "linear RGB mix between neighbouring keyframes by the current hour, refreshed every 20s",
+      "sunArc": "full half circle centred on the horizon at the screen's middle, radius horizonY - 64px; sun 06:00 left to 18:00 right; crescent moon walks it 18:00 to 06:00. 09/12/15 chips 30px outside the arc (Sky.qml, navy 0.55); 06 and 18 centred on the arc's ends 8px above the horizon, drawn in Sun.qml (navy 0.72) over the cards and the sun's disc.",
+      "darkSea": "hour < 6 or >= 19: caption ink on the open sea flips navy to chrome; secondary caption ink is full navy by day (Overview.seaInkSoft = Theme.ink) and chrome 0.9 at night. The deep band (rail, hairline, now playing) is chrome at every hour (soft chrome 0.86).",
+      "keyframes": [
+        {
+          "hour": 0,
+          "skyTop": "#0b1230",
+          "skyMid": "#18235a",
+          "skyHorizon": "#34407e",
+          "seaTop": "#1d5a6a",
+          "seaBottom": "#0f3442"
+        },
+        {
+          "hour": 5,
+          "skyTop": "#141c4a",
+          "skyMid": "#3a3f86",
+          "skyHorizon": "#8f7cc0",
+          "seaTop": "#2f7d8c",
+          "seaBottom": "#1a4f60"
+        },
+        {
+          "hour": 7,
+          "skyTop": "#3557c0",
+          "skyMid": "#9b8fd6",
+          "skyHorizon": "#f6c7a6",
+          "seaTop": "#5fc9c6",
+          "seaBottom": "#3aa3ac"
+        },
+        {
+          "hour": 12,
+          "skyTop": "#2f53c4",
+          "skyMid": "#7f8fe0",
+          "skyHorizon": "#f6c7a6",
+          "seaTop": "#62d6cf",
+          "seaBottom": "#43b8bd"
+        },
+        {
+          "hour": 17,
+          "skyTop": "#3045a6",
+          "skyMid": "#b48ac6",
+          "skyHorizon": "#f4a98a",
+          "seaTop": "#58c0c4",
+          "seaBottom": "#3a9aa8"
+        },
+        {
+          "hour": 19,
+          "skyTop": "#1e2a6e",
+          "skyMid": "#7d5fa6",
+          "skyHorizon": "#f08c78",
+          "seaTop": "#3d93a6",
+          "seaBottom": "#286a80"
+        },
+        {
+          "hour": 21,
+          "skyTop": "#0b1230",
+          "skyMid": "#18235a",
+          "skyHorizon": "#34407e",
+          "seaTop": "#1d5a6a",
+          "seaBottom": "#0f3442"
+        },
+        {
+          "hour": 24,
+          "skyTop": "#0b1230",
+          "skyMid": "#18235a",
+          "skyHorizon": "#34407e",
+          "seaTop": "#1d5a6a",
+          "seaBottom": "#0f3442"
+        }
+      ],
+      "sunSide": "Daylight.sunSide = sunT * 2 - 1: -1 sun low on the left (06:00), 0 overhead, 1 low on the right (18:00). Drives every cast shadow and the rim light's lean.",
+      "seaGradient": "stops: 0 seaTop, 0.5 seaBottom, 0.72 seaDeep, 1.0 seaDeep; seaDeep = mix(seaBottom, #0e1638, 0.55)"
+    },
+    "geometry": {
+      "horizonY": "round(height * 0.58)",
+      "cardWidth": "round(width * 0.29), height by monitor aspect",
+      "sideCardScale": 0.46,
+      "cardGap": "40px",
+      "margin": "40px",
+      "clockSize": "round(height * 0.105)",
+      "arcRadius": "horizonY - 64px",
+      "captionTop": "horizonY + 20px",
+      "railHairline": "height - 118px, chrome 70%, on the deep band",
+      "glints": "16 chrome dashes from horizonY + 100px, 12px apart, 40px tapering to 16px, opacity 0.7 fading out; sun up only",
+      "stacking": "sky+sea < postcards (z 10 - distance) < sun layer (Sun.qml: sun/moon + 06/18 chips, opacity = reveal; z 9.5 while reveal < 1, under the zooming card at z 10 and over the side cards; z 12 at rest) < captions (15) < clock, desktop pills, rail, now playing (20)",
+      "addCard": "see-through: dashed outline [4,3], chrome 0.75 at 2px over chrome 0.1 fill; centred: chrome at 3px over chrome 0.2; drop target: chrome at 2px over chrome 0.2; no rim light"
+    },
+    "shadows": [
+      {
+        "name": "postcard-cast",
+        "value": "flat parallelogram fill rgba(14,22,56,0.2) under the card bottom; length = cardHeight*(0.10+0.22*sunLow), skew = -sunSide*length*1.2; hidden after sunset",
+        "purpose": "Postcards standing on the sea, shadow away from the sun."
+      },
+      {
+        "name": "clock-cast",
+        "value": "text duplicate in rgba(14,22,56,0.2) offset (-sunSide*0.035*size, +0.035*size), no blur; hidden after sunset",
+        "purpose": "The clock's flat shadow."
+      },
+      {
+        "name": "record-cast",
+        "value": "rect rgba(14,22,56,0.2) offset (-sunSide*4px, 4px), no blur; hidden after sunset",
+        "purpose": "Now playing cover."
+      },
+      {
+        "name": "sun-rim",
+        "value": "RectangularShadow coral @0.9, blur 54px, spread 2px, offset (sunSide*10px while the sun is up, else 0; -8px); chrome when a drop target; never on the see-through add card",
+        "purpose": "The single selection mark on the centred card."
+      },
+      {
+        "name": "unseen-glow",
+        "value": "RectangularShadow aqua, blur 18px, 22px circle",
+        "purpose": "A workspace that changed while unseen."
+      },
+      {
+        "name": "sun-haze",
+        "value": "radial peach 0.75 -> 0.35 @35% -> 0 over 120px",
+        "purpose": "Soft light around the sun disc (52px coral), drawn in Sun.qml above the postcards."
+      }
+    ],
+    "motion": [
+      {
+        "name": "fast",
+        "value": "140ms",
+        "purpose": "Hover scale, title pill and close disc reveal."
+      },
+      {
+        "name": "standard",
+        "value": "300ms, Easing.OutCubic",
+        "purpose": "Meter fills."
+      },
+      {
+        "name": "highlight",
+        "value": "90ms",
+        "purpose": "Color changes on press targets, carried-tile fade."
+      },
+      {
+        "name": "slide",
+        "value": "400ms (Tokens.durNormal), cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "The carousel glide along the horizon."
+      },
+      {
+        "name": "zoom",
+        "value": "600ms (Tokens.durLarge), cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Open and close: the current workspace shrinks from the screen into its card and grows back."
+      },
+      {
+        "name": "expo",
+        "value": "Easing.OutExpo",
+        "purpose": "Close disc scale-in from 0.6."
+      },
+      {
+        "name": "reduce",
+        "value": "every duration 0 when Perf.reduceMotion (reduce motion, low power, Power Saver)",
+        "purpose": "Reduced motion and weak GPUs."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Workspace Postcard",
+      "kind": "card",
+      "refersTo": "workspace-card",
+      "description": "Signature: a workspace standing on the horizon in a chrome frame, lit by the coral rim when centred, casting a flat shadow away from the sun.",
+      "html": "<div class=\"ds-scene\"><div class=\"ds-postcard\" tabindex=\"0\"><div class=\"ds-postcard-face\"><div class=\"ds-tile\"></div><div class=\"ds-tile ds-tile-b\"></div></div><span class=\"ds-unseen\"></span></div><div class=\"ds-postcard-shadow\"></div></div>",
+      "css": ".ds-scene{position:relative;padding:40px 40px 60px;background:linear-gradient(#2f53c4 0%,#7f8fe0 40%,#f6c7a6 62%,#f7f4ee 62%,#f7f4ee 63%,#62d6cf 63%,#43b8bd 100%);} .ds-postcard{position:relative;width:240px;height:135px;margin:0 auto;padding:6px;background:#f7f4ee;border-radius:24px;border:2px solid #f6c7a6;box-shadow:0 -8px 54px 2px rgba(240,140,120,0.9);transition:box-shadow 300ms cubic-bezier(0.2,0,0,1);} .ds-postcard:focus-visible{outline:none;box-shadow:0 -8px 54px 2px #f7f4ee;} .ds-postcard-face{position:relative;height:100%;border-radius:18px;background:#0e1638;overflow:hidden;} .ds-tile{position:absolute;left:12px;top:12px;width:110px;height:70px;border-radius:6px;background:#17204a;} .ds-tile-b{left:130px;top:30px;width:85px;height:80px;} .ds-unseen{position:absolute;right:-11px;top:-11px;width:22px;height:22px;border-radius:50%;background:#bff4ef;border:2px solid #62d6cf;box-shadow:0 0 18px #62d6cf;box-sizing:border-box;} .ds-postcard-shadow{width:252px;height:30px;margin:0 auto;background:rgba(14,22,56,0.2);transform:skewX(30deg);transform-origin:top;}"
+    },
+    {
+      "name": "New Workspace Card",
+      "kind": "card",
+      "refersTo": "workspace-card",
+      "description": "The see-through add card at the row's end: a dashed chrome outline with a drawn plus; centred, the outline goes full chrome at 3px over a 20% chrome fill. It takes no rim light.",
+      "html": "<div class=\"ds-addsea\"><button class=\"ds-add\" aria-label=\"New workspace\"><svg viewBox=\"0 0 240 135\" preserveAspectRatio=\"none\"><rect x=\"1.5\" y=\"1.5\" width=\"237\" height=\"132\" rx=\"18\" fill=\"rgba(247,244,238,0.1)\" stroke=\"rgba(247,244,238,0.75)\" stroke-width=\"2\" stroke-dasharray=\"8 6\"/></svg><span class=\"ds-plus\"></span></button></div>",
+      "css": ".ds-addsea{padding:32px;background:linear-gradient(#f6c7a6 0%,#f6c7a6 50%,#62d6cf 50%);} .ds-add{position:relative;display:block;width:240px;height:135px;margin:0 auto;padding:0;border:none;background:none;cursor:pointer;} .ds-add svg{position:absolute;inset:0;width:100%;height:100%;} .ds-add:hover rect,.ds-add:focus-visible rect{stroke:#f7f4ee;stroke-width:3;fill:rgba(247,244,238,0.2);} .ds-add:focus-visible{outline:none;} .ds-plus{position:absolute;left:50%;top:50%;width:30px;height:30px;transform:translate(-50%,-50%);background:linear-gradient(#f7f4ee,#f7f4ee) center/100% 3px no-repeat,linear-gradient(#f7f4ee,#f7f4ee) center/3px 100% no-repeat;}"
+    },
+    {
+      "name": "Desktop Pill",
+      "kind": "nav",
+      "refersTo": "desktop-pill",
+      "description": "The desktops as chrome capsules in the sky; the viewed one filled, the one on screen marked with a coral dot.",
+      "html": "<nav class=\"ds-desks\"><span class=\"ds-label\">DESKTOP</span><button class=\"ds-pill ds-pill-viewed\">1<span class=\"ds-dot\"></span></button><button class=\"ds-pill\">2</button><button class=\"ds-pill\">+</button></nav>",
+      "css": ".ds-desks{display:flex;align-items:center;gap:10px;padding:24px;background:#3557c0;} .ds-label{font-family:'Michroma',sans-serif;font-size:10px;letter-spacing:2.4px;color:rgba(247,244,238,0.85);padding-right:6px;} .ds-pill{position:relative;font-family:'Zen Maru Gothic',sans-serif;font-weight:500;font-size:15px;height:34px;min-width:34px;padding:0 12px;border-radius:9999px;border:1.5px solid rgba(247,244,238,0.75);background:transparent;color:#f7f4ee;cursor:pointer;transition:background 90ms;} .ds-pill:hover{background:rgba(247,244,238,0.18);} .ds-pill:focus-visible{outline:2px solid #f7f4ee;outline-offset:3px;} .ds-pill-viewed,.ds-pill-viewed:hover{background:#f7f4ee;color:#0e1638;border-color:#f7f4ee;} .ds-dot{position:absolute;left:50%;top:39px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#f08c78;}"
+    },
+    {
+      "name": "Workspace Caption",
+      "kind": "custom",
+      "refersTo": "app-chip",
+      "description": "Hangs 20px under the horizon: Michroma number, chrome app chips, window count; under the centred card, the focused app and title.",
+      "html": "<div class=\"ds-caption\"><div class=\"ds-cap-head\"><span class=\"ds-num\">1</span><span class=\"ds-chip\"></span><span class=\"ds-chip\"></span><span class=\"ds-count\">2 windows</span></div><div class=\"ds-cap-focus\"><span class=\"ds-label\">VISUAL STUDIO CODE</span><span class=\"ds-title\">.env - project</span></div></div>",
+      "css": ".ds-caption{width:420px;padding:20px 24px;background:#5fc9c6;color:#0e1638;} .ds-cap-head{display:flex;align-items:center;gap:10px;} .ds-num{font-family:'Michroma',sans-serif;font-size:22px;} .ds-chip{width:28px;height:28px;border-radius:50%;background:#f7f4ee;border:1px solid rgba(14,22,56,0.12);box-sizing:border-box;} .ds-count{margin-left:auto;font-family:'Zen Maru Gothic',sans-serif;font-size:13px;color:#0e1638;} .ds-cap-focus{display:flex;align-items:baseline;gap:12px;margin-top:10px;} .ds-label{font-family:'Michroma',sans-serif;font-size:10px;letter-spacing:2.4px;color:#0e1638;} .ds-title{font-family:'Zen Maru Gothic',sans-serif;font-weight:500;font-size:15px;}"
+    },
+    {
+      "name": "Weather Chip",
+      "kind": "chip",
+      "refersTo": "weather-chip",
+      "description": "The weather under the date on a navy capsule, coral dot by day, lavender by night.",
+      "html": "<span class=\"ds-weather\"><span class=\"ds-wdot\"></span>34 °C  ·  Cloudy</span>",
+      "css": ".ds-weather{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:9999px;background:rgba(14,22,56,0.55);color:#f7f4ee;font-family:'Zen Maru Gothic',sans-serif;font-weight:500;font-size:15px;} .ds-wdot{width:9px;height:9px;border-radius:50%;background:#f08c78;}"
+    },
+    {
+      "name": "Arc Hour Chip",
+      "kind": "chip",
+      "refersTo": "arc-hour-chip",
+      "description": "Every third hour on the sun arc: a Michroma numeral in chrome on a navy capsule, legible over any hour of the sky; 09/12/15 on the navy veil (55%), 06/18 on the strong veil (72%) where they cross the sun.",
+      "html": "<div class=\"ds-arcsky\"><span class=\"ds-hour ds-hour-end\">06</span><span class=\"ds-hour\">09</span><span class=\"ds-hour\">12</span><span class=\"ds-hour\">15</span><span class=\"ds-hour ds-hour-end\">18</span></div>",
+      "css": ".ds-arcsky{display:flex;gap:28px;padding:24px;background:linear-gradient(#2f53c4,#7f8fe0 55%,#f6c7a6);} .ds-hour{display:inline-block;padding:3px 6px;border-radius:9999px;background:rgba(14,22,56,0.55);color:#f7f4ee;font-family:'Michroma',sans-serif;font-size:10px;letter-spacing:1px;} .ds-hour-end{background:rgba(14,22,56,0.72);}"
+    },
+    {
+      "name": "Stat Item",
+      "kind": "custom",
+      "refersTo": "stat-item",
+      "description": "One reading on the bottom rail, on the sea's deep band and inked in chrome: tracked label, value with a quiet note, thin meter.",
+      "html": "<div class=\"ds-stat\"><div class=\"ds-label\">BATTERY</div><div><span class=\"ds-val\">99%</span> <span class=\"ds-note\">charging</span></div><div class=\"ds-meter\"><div class=\"ds-fill\"></div></div></div>",
+      "css": ".ds-stat{width:132px;padding:16px;background:#1c3a54;display:flex;flex-direction:column;gap:6px;color:#f7f4ee;} .ds-label{font-family:'Michroma',sans-serif;font-size:10px;letter-spacing:2.4px;color:rgba(247,244,238,0.86);} .ds-val{font-family:'Zen Maru Gothic',sans-serif;font-weight:500;font-size:15px;} .ds-note{font-family:'Zen Maru Gothic',sans-serif;font-size:13px;color:rgba(247,244,238,0.86);} .ds-meter{width:96px;height:2.5px;border-radius:9999px;background:rgba(247,244,238,0.16);} .ds-fill{width:96%;height:100%;border-radius:inherit;background:#f7f4ee;transition:width 300ms cubic-bezier(0.33,1,0.68,1);}"
+    },
+    {
+      "name": "Play Button",
+      "kind": "button",
+      "refersTo": "play-button",
+      "description": "Now playing's play/pause: a navy disc with a drawn chrome glyph that turns coral under the pointer.",
+      "html": "<button class=\"ds-play\" aria-label=\"Play\"><svg width=\"14\" height=\"16\" viewBox=\"0 0 14 16\"><path d=\"M0 0L14 8L0 16Z\" fill=\"#f7f4ee\"/></svg></button>",
+      "css": ".ds-play{width:46px;height:46px;border-radius:50%;border:none;background:#0e1638;display:grid;place-items:center;padding-left:4px;cursor:pointer;transition:background 90ms;} .ds-play:hover{background:#f08c78;} .ds-play:focus-visible{outline:2px solid #f7f4ee;outline-offset:3px;}"
+    },
+    {
+      "name": "Window Close",
+      "kind": "button",
+      "refersTo": "window-close",
+      "description": "Appears on a hovered window tile: a dark disc with a drawn cross that fills coral under the pointer.",
+      "html": "<button class=\"ds-close\" aria-label=\"Close window\"><svg width=\"10\" height=\"10\" viewBox=\"0 0 10 10\"><path d=\"M1 1L9 9M9 1L1 9\" stroke=\"#f7f4ee\" stroke-width=\"1.5\" stroke-linecap=\"round\"/></svg></button>",
+      "css": ".ds-close{width:24px;height:24px;border-radius:50%;background:rgba(14,22,56,0.72);border:1px solid rgba(247,244,238,0.6);display:grid;place-items:center;cursor:pointer;transition:background 90ms,border-color 90ms;} .ds-close:hover{background:#f08c78;border-color:#f08c78;} .ds-close:focus-visible{outline:2px solid #f7f4ee;outline-offset:2px;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The City Pop Sleeve",
+    "overview": "The workday set as a 1980s Japanese city pop album sleeve. An airbrushed sky runs cobalt to lavender to peach by day and navy by night, meets a pool-aqua sea at one chrome-white horizon (the sea deepening toward the viewer), and a coral sun on a half-circle arc keeps the time from 06 to 18 (a chrome crescent walks the same arc at night). Every workspace is a postcard in a chrome frame, standing on the horizon and casting a hard flat shadow on the water away from the sun. The sky is the clock: its gradient and the sun's place follow the real hour.\n\nDensity is low and the hierarchy comes from scale contrast alone. The clock is the one large thing on screen; everything else is set small, in two faces. The scene is the background; there is no blurred wallpaper, no glass, no grid of thumbnails. Selection is light, not chrome: the centred card is the one the sun's coral rim touches, and side cards sink back under a navy haze.\n\nConfirmed rejections (from the direction contract): the category default (a grid of thumbnails over a blurred wallpaper), blurred surfaces and shadows, neon.",
+    "keyCharacteristics": [
+      "One horizon at 58% of the screen height governs every element.",
+      "Sky and sea colors are keyframed by the hour, never fixed; the sea's near band is always deep enough for chrome ink.",
+      "Postcards: chrome 6px frame, 18px corners, flat unblurred shadows cast away from the sun, which `Daylight.sunSide` steers.",
+      "Two faces: Michroma for the clock, numerals and tracked micro labels; Zen Maru Gothic for language.",
+      "Coral sunlight is the single selection mark.",
+      "A workspace that changed while unseen holds an aqua glow until looked at."
+    ],
+    "rules": [
+      {
+        "name": "The Daylight Rule",
+        "body": "Sky and sea are never a fixed color. They come from Daylight's keyframes by the hour. Captions on the open sea are navy by day, secondary lines included, and flip to chrome from 19:00 to 06:00 (`darkSea`; secondary lines to chrome at 90%). Anything on the deep band (the bottom rail, its hairline, now playing) is inked in chrome at every hour.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Sun Rule",
+        "body": "Coral is sunlight. It marks the selected card's rim, the sun, the desktop on screen and a press target under the pointer, and nothing else. A second selection color is never added.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Faces Rule",
+        "body": "Michroma sets the clock, numerals and tracked micro labels; Zen Maru Gothic sets language. Both ship with the module so the sleeve never falls back to the platform sans.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Large Thing Rule",
+        "body": "The clock is the only display-size text. Every other line stays at 24px or below.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Horizon Rule",
+        "body": "Everything stands on, hangs from or arcs over the horizon. A new element is placed relative to `horizonY`, never floated free in the sky or the sea.",
+        "section": "layout"
+      },
+      {
+        "name": "The Cast Shadow Rule",
+        "body": "A shadow is flat, unblurred, in shadow ink, falls away from the sun by `Daylight.sunSide`, and is gone after sunset. Blur belongs only to light (haze, rim, glow), never to a shadow or a surface.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** take every color, face and radius from `Theme.qml`, and the sky and sea from `Daylight.qml`; multiply every size by the surface scale `s`.",
+      "**Do** place new elements relative to the horizon at 58% of the height.",
+      "**Do** cast shadows flat and unblurred in shadow ink, offset by `Daylight.sunSide` away from the sun, and drop them after sunset.",
+      "**Do** flip caption ink on the open sea from navy to chrome when the sea is dark (19:00 to 06:00); ink anything on the deep band in chrome at every hour.",
+      "**Do** set small chrome text that sits on the sky over a navy-veil capsule (navy at 55%) when it must hold at every hour, as the arc hours and the weather do; step up to navy at 72% where it crosses the sun or a capture.",
+      "**Do** keep the clock the only large type, and use Michroma only for numbers, the clock and tracked labels.",
+      "**Do** draw glyphs from shapes; use real app icons only for apps.",
+      "**Do** use the shared motion tokens via `Motion.qml` (140ms fast, 300ms standard, 90ms highlight, 400ms glide, 600ms zoom) and collapse them to 0 when reduced motion or power saving is on."
+    ],
+    "donts": [
+      "**Don't** blur a shadow or a surface, or put the overview on a blurred wallpaper; soft edges are for light only.",
+      "**Don't** add a second selection mark or a second accent; coral sunlight is the selection.",
+      "**Don't** use neon or saturated glow outside the coral rim and the aqua unseen glow.",
+      "**Don't** set language in Michroma or numbers in the platform sans.",
+      "**Don't** apply this palette or these faces to the rest of the Ryoku desktop; the house style in `docs/ui-ux.md` governs everything outside the overview."
+    ]
+  }
+}

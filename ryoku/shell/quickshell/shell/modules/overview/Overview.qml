@@ -8,29 +8,30 @@ import "Singletons"
 import Ryoku.Ui.Singletons
 
 /**
- * The overview body for one monitor, laid out like GNOME's:
+ * The overview body for one monitor, set as a 1980s city pop sleeve. The horizon
+ * at 58% height rules the screen:
  *
- *        (1)(2)(+)      [ 01 ][ 02 ][ 03 ][ + ]        the desktop pills and
- *                                                        the workspace strip
- *     ┌──┐  ╭───────────────────────────────╮  ┌──┐
- *     │01│  │   the selected workspace, its   │  │03│   a carousel: the centre
- *     │  │  │   windows at their real place   │  │  │   card is the subject,
- *     └──┘  ╰───────────────────────────────╯  └──┘   its neighbours peek in
+ *   13:24            . ' sun on the arc, 06..18 ' .           DESKTOP (1)(+)
+ *   Thursday         '                             '
+ *   30°C            ╭──╮   ╭────────────────╮   ╭──╮
+ *                   │01│   │   the selected   │   │+ │       cards stand on the
+ *  ─────────────────┴──┴───┴────────────────┴───┴──┴──────  horizon line
+ *                   1 ◉◉   3 ◉  KITTY  Claude Code           captions hang below
+ *   BATTERY  CPU  MEMORY  WI-FI  VOLUME          NOW PLAYING  ▶
  *
  * `reveal` runs 0..1 with the open zoom. At 0 the selected card is exactly the
- * screen; as it grows to 1 the card shrinks into the carousel, the backdrop and
- * the strip fade in and the neighbours slide in from the edges. Closing runs it
- * back, so the chosen workspace grows into the screen.
+ * screen; as it grows to 1 the card shrinks onto the horizon, the sky, the sea
+ * and the credits fade in and the other cards arrive from the sides. Closing runs
+ * it back, so the chosen workspace grows into the screen.
  *
  * The window manager has no native "desktop": a desktop is a block of workspace
- * ids (desktop d owns ids [d*perDesktop+1 .. d*perDesktop+perDesktop]). The
- * carousel and the strip hold the viewed desktop's occupied workspaces, the one
- * on screen, and a trailing "+" that opens the next free one.
+ * ids (desktop d owns ids [d*perDesktop+1 .. d*perDesktop+perDesktop]). The row
+ * holds the viewed desktop's occupied workspaces, the one on screen, and a
+ * trailing "+" that opens the next free one.
  *
- * Motion model: scroll, Tab or the arrows move the SELECTION (the carousel
- * glides, nothing switches); Enter, a click on the centred card or a second click
- * on its thumbnail commits and closes. Drag a window onto a card, a thumbnail or
- * a desktop pill to move it.
+ * Motion model: scroll, Tab or the arrows move the SELECTION (the row glides
+ * along the horizon, nothing switches); Enter or a click on the centred card
+ * commits and closes. Drag a window onto a card or a desktop pill to move it.
  */
 Item {
     id: root
@@ -227,18 +228,50 @@ Item {
     }
 
     // ---- layout ---------------------------------------------------------------
-    readonly property real thumbH: Math.round(Math.min(root.height * 0.09, 96 * root.s))
-    readonly property real thumbW: Math.round(root.thumbH / root.aspect)
-    readonly property real thumbGap: Tokens.s4 * root.s
-    readonly property real stripTop: Tokens.s6 * root.s
-    readonly property real regionTop: root.stripTop + root.thumbH + Tokens.s7 * root.s
-    readonly property real regionBottom: root.height - Tokens.s7 * root.s
-    readonly property real cardH: Math.max(120 * root.s, Math.min(root.regionBottom - root.regionTop, root.width * 0.66 * root.aspect))
-    readonly property real cardW: root.cardH / root.aspect
-    readonly property real cardGap: Tokens.s7 * root.s
-    readonly property real cardTop: root.regionTop + (root.regionBottom - root.regionTop - root.cardH) / 2
+    readonly property real horizonY: Math.round(root.height * 0.58)
+    readonly property real margin: 40 * root.s
+    readonly property real bigW: Math.round(root.width * 0.29)
+    readonly property real bigH: Math.round(root.bigW * root.aspect)
+    readonly property real smallScale: 0.46
+    readonly property real cardGap: 40 * root.s
+    readonly property real arcR: root.horizonY - 64 * root.s
+    // the open zoom: how far the selected card is scaled up past its settled size.
+    readonly property real zoomK: root.mix(root.width / root.bigW, 1, root.reveal)
+    // ink for the captions on the open sea, which runs light by day and dark at
+    // night; the bottom rail sits on the deep end and is always inked in chrome.
+    readonly property color seaInk: Daylight.darkSea ? Theme.chrome : Theme.ink
+    // secondary captions keep solid ink by day: low suns lay the cards' shadows
+    // under them, and a softened navy loses its contrast there.
+    readonly property color seaInkSoft: Daylight.darkSea ? Qt.alpha(Theme.chrome, 0.9) : Theme.ink
+    readonly property color deepInk: Theme.chrome
+    readonly property color deepInkSoft: Qt.alpha(Theme.chrome, 0.86)
 
     function mix(a, b, t) { return a + (b - a) * t; }
+    function nearScale(k) { return root.mix(1, root.smallScale, Math.min(1, Math.abs(k))); }
+    // how far a card's centre sits from the screen's centre once settled, for a
+    // card k places from the selection (fractional while the row glides).
+    function centreOffset(k) {
+        var a = Math.abs(k), sign = k < 0 ? -1 : 1;
+        var small = root.bigW * root.smallScale;
+        var first = root.bigW / 2 + root.cardGap + small / 2;
+        if (a <= 1)
+            return sign * a * first;
+        return sign * (first + (a - 1) * (small + root.cardGap));
+    }
+    // where card i is drawn now. Every card is laid out once at the large size and
+    // placed by scale, so the zoom and the glide never resize a clipped layer.
+    function cardBox(i) {
+        var k = i - root.track;
+        var n = root.nearScale(k);
+        var z = root.zoomK;
+        var w = root.bigW * n * z;
+        var cx = root.width / 2 + root.centreOffset(k) * z;
+        return {
+            k: k, scale: n * z, near: Math.max(0, 1 - Math.abs(k)),
+            x: cx - w / 2, w: w,
+            y: root.mix(0, root.horizonY - root.bigH * n, root.reveal)
+        };
+    }
 
     // ---- selection: scroll / Tab move it, Enter or click commits -------------
     property int selected: 0
@@ -264,6 +297,11 @@ Item {
             root.selected = i;
     }
 
+    // The card the zoom grows from or into is laid out at full screen size and
+    // scaled down, so its first and last frames are the screen pixel for pixel;
+    // the others stay at the carousel size to spare video memory.
+    property int zoomIndex: -1
+
     property bool seeded: false
     function trySeed() {
         if (root.seeded || !root.dataReady || root.activeWsId <= 0)
@@ -272,6 +310,7 @@ Item {
         root.selected = Math.max(0, root.slotIndexOfWs(root.activeWsId));
         glide.stop();
         root.track = root.selected;
+        root.zoomIndex = root.selected;
         root.seeded = true;
     }
     onDataReadyChanged: root.trySeed()
@@ -294,6 +333,7 @@ Item {
     // on screen, not the one left selected by the previous open.
     onActiveChanged: {
         if (root.active) {
+            Daylight.refresh();
             root.seeded = false;
             root.trySeed();
         }
@@ -334,6 +374,7 @@ Item {
         var i = root.slotIndexOfWs(root.activeWsId);
         if (i >= 0)
             root.selected = i;
+        root.zoomIndex = root.selected;
         root.requestClose();
     }
 
@@ -357,6 +398,7 @@ Item {
     }
     function commitOnClose(fn) {
         root.pendingCommit = fn;
+        root.zoomIndex = root.selected;
         root.requestClose();
         commitTimer.restart();
     }
@@ -419,8 +461,7 @@ Item {
             return;
         }
         root.dragTargetDesk = root.noWs;
-        var ws = root.slotUnder(thumbs, rx, ry);
-        root.dragTargetWs = ws !== root.noWs ? ws : root.slotUnder(cards, rx, ry);
+        root.dragTargetWs = root.slotUnder(cards, rx, ry);
     }
     function commitDrop() {
         if (root.dragTargetDesk !== root.noWs && root.dragTargetDesk !== root.deskOf(root.dragSrcWs))
@@ -428,7 +469,7 @@ Item {
         else if (root.dragTargetWs !== root.noWs && root.dragTargetWs !== root.dragSrcWs)
             root.moveWindow(root.dragAddr, root.dragTargetWs);
     }
-    // the workspace whose thumbnail or card lies under a point in root coords.
+    // the workspace whose card lies under a point in root coords.
     function slotUnder(rep, px, py) {
         for (var i = 0; i < rep.count; i++) {
             var it = rep.itemAt(i);
@@ -441,18 +482,77 @@ Item {
         return root.noWs;
     }
 
-    // ---- backdrop -------------------------------------------------------------
-    Backdrop {
+    // ---- the sky and the sea ----------------------------------------------------
+    // bare sky or sea dismisses; everything drawn on them takes its own clicks.
+    MouseArea {
         anchors.fill: parent
-        reveal: root.reveal
-        onDismissed: root.dismiss()
+        onClicked: root.dismiss()
     }
 
-    // ---- the carousel ---------------------------------------------------------
-    // A card is laid out once at its carousel size and the zoom is a scale about
-    // its corner: at reveal 0 it is scaled up to exactly the screen, at 1 it sits
-    // in the carousel. Resizing instead would redraw every rounded clip's layers
-    // on every frame. At reveal 0 the neighbours sit a screen away, out of view.
+    // Opaque from the first frame: the zooming card covers the whole screen at
+    // reveal 0, so the scenery appears only around it as it shrinks, and the
+    // desktop never shows through as a second, ghost copy.
+    Item {
+        anchors.fill: parent
+
+        Sky {
+            id: sky
+            width: parent.width
+            height: root.horizonY
+            s: root.s
+            arcCX: root.width / 2
+            arcR: root.arcR
+        }
+        Water {
+            y: root.horizonY
+            width: parent.width
+            height: parent.height - root.horizonY
+            s: root.s
+            sunX: sky.sunX
+        }
+    }
+
+    // The sun, the moon and the day's end hours ride above the postcards so the
+    // clock stays legible when the sun is low; they fade in with the zoom, which
+    // starts as the bare screen.
+    Sun {
+        anchors.fill: parent
+        s: root.s
+        sunX: sky.sunX
+        sunY: sky.sunY
+        moonX: sky.moonX
+        moonY: sky.moonY
+        arcCX: root.width / 2
+        arcR: root.arcR
+        horizonY: root.horizonY
+        opacity: root.reveal
+        // under the zooming card until the zoom settles, so the screen shrinks
+        // alone; above every card once the row is at rest.
+        z: root.reveal < 1 ? 9.5 : 12
+    }
+
+    // ---- the credits in the sky ----------------------------------------------------
+    ClockBlock {
+        x: root.margin
+        y: 40 * root.s + root.mix(-24 * root.s, 0, root.reveal)
+        s: root.s
+        size: Math.round(root.height * 0.105)
+        opacity: root.reveal * root.reveal
+        z: 20
+    }
+
+    DesktopStrip {
+        id: desks
+        anchors.right: parent.right
+        anchors.rightMargin: root.margin
+        y: 48 * root.s + root.mix(-24 * root.s, 0, root.reveal)
+        s: root.s
+        ov: root
+        opacity: root.reveal * root.reveal
+        z: 20
+    }
+
+    // ---- the cards on the horizon, their captions below it ----------------------
     // The repeaters count slots and look each one up, so a rebuilt model (any
     // window event) updates the cards in place instead of recreating them and
     // their captures.
@@ -463,61 +563,84 @@ Item {
             id: card
             required property int index
             readonly property var slot: root.slotModel[card.index] || ({ wsId: -1, add: true })
-            readonly property real offset: card.index - root.track
-            readonly property real zoom: root.mix(root.width / root.cardW, 1, root.reveal)
-            width: root.cardW
-            height: root.cardH
+            readonly property var box: root.cardBox(card.index)
+            // layout size over the carousel size: 1, or the screen for the zoom card.
+            readonly property real res: (root.bigW > 0 && card.index === root.zoomIndex) ? root.width / root.bigW : 1
+            width: root.bigW * card.res
+            height: root.bigH * card.res
             transformOrigin: Item.TopLeft
-            scale: card.zoom
-            x: root.mix(0, (root.width - root.cardW) / 2, root.reveal) + card.offset * (root.cardW * card.zoom + root.cardGap * root.reveal)
-            y: root.mix(0, root.cardTop, root.reveal)
-            visible: Math.abs(card.offset) < 2.5
-            z: 10 - Math.abs(card.offset)
-            s: root.s
+            x: card.box.x
+            y: card.box.y
+            scale: card.box.scale / card.res
+            visible: Math.abs(card.box.k) < 3.5
+            z: 10 - Math.abs(card.box.k)
+            s: root.s * card.res
             ov: root
             idx: card.index
             wsId: card.slot.wsId
             isAdd: card.slot.add === true
-            radius: Theme.cardRadius * root.s
-            nearness: Math.max(0, 1 - Math.abs(card.offset))
+            radius: Theme.cardRadius * root.s * card.res
+            nearness: card.box.near
         }
     }
 
-    // ---- desktop pills + workspace strip ----------------------------------------
-    DesktopStrip {
-        id: desks
-        x: Tokens.s6 * root.s
-        y: root.stripTop + (root.thumbH - height) / 2 + root.mix(-Tokens.s5 * root.s, 0, root.reveal)
+    Repeater {
+        model: root.slotCount
+        delegate: WorkspaceLabel {
+            id: caption
+            required property int index
+            readonly property var slot: root.slotModel[caption.index] || ({ wsId: -1, add: true })
+            readonly property var box: root.cardBox(caption.index)
+            x: caption.box.x
+            y: root.horizonY + 20 * root.s
+            width: caption.box.w
+            visible: Math.abs(caption.box.k) < 3.5
+            opacity: root.reveal * root.reveal
+            z: 15
+            s: root.s
+            ov: root
+            wsId: caption.slot.wsId
+            isAdd: caption.slot.add === true
+            nearness: caption.box.near
+            ink: root.seaInk
+            inkSoft: root.seaInkSoft
+        }
+    }
+
+    // ---- the machine and the record, along the bottom ------------------------------
+    Rectangle {
+        x: root.margin
+        width: root.width - 2 * root.margin
+        y: root.height - 118 * root.s
+        height: Math.max(1, root.s)
+        color: Qt.alpha(Theme.chrome, 0.7)
+        opacity: root.reveal
+        z: 20
+    }
+
+    StatusRail {
+        x: root.margin
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 34 * root.s
         s: root.s
-        ov: root
+        live: root.active
+        ink: root.deepInk
+        inkSoft: root.deepInkSoft
         opacity: root.reveal * root.reveal
         z: 20
     }
 
-    Row {
-        id: strip
-        x: (root.width - width) / 2
-        y: root.mix(-root.thumbH - root.stripTop, root.stripTop, root.reveal)
-        spacing: root.thumbGap
+    NowPlaying {
+        anchors.right: parent.right
+        anchors.rightMargin: root.margin
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 30 * root.s
+        s: root.s
+        live: root.active
+        ink: root.deepInk
+        inkSoft: root.deepInkSoft
         opacity: root.reveal * root.reveal
         z: 20
-
-        Repeater {
-            id: thumbs
-            model: root.slotCount
-            delegate: WorkspaceThumb {
-                id: th
-                required property int index
-                readonly property var slot: root.slotModel[th.index] || ({ wsId: -1, add: true })
-                width: root.thumbW
-                height: root.thumbH
-                s: root.s
-                ov: root
-                idx: th.index
-                wsId: th.slot.wsId
-                isAdd: th.slot.add === true
-            }
-        }
     }
 
     // ---- scroll and two-finger swipes move the selection ----------------------

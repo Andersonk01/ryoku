@@ -1,18 +1,25 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Effects
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Widgets
 import "Singletons"
 import Ryoku.Ui.Singletons
 
 /**
- * One workspace as a card in the overview's carousel: the wallpaper with every
- * window at its real place, so at the start of the open zoom the card is the
- * screen itself and shrinks from it. The card in the centre is the focused one:
- * its windows answer the pointer and a click on bare wallpaper enters it. A side
- * card is dimmed and a click brings it to the centre. The trailing card (wsId
- * -1) opens a fresh workspace.
+ * One workspace as a postcard standing on the horizon: the wallpaper with every
+ * window at its real place inside a chrome frame, casting a hard shadow on the sea.
+ * At the start of the open zoom the card is the screen itself and shrinks from it.
+ * Only the centred card is lit by the sun's coral rim; its windows answer the
+ * pointer and a click on bare wallpaper enters it. A side card dims and a click
+ * brings it to the centre. A workspace whose windows changed while you were
+ * elsewhere holds an aqua glow until you look at it. The trailing card (wsId -1)
+ * opens a fresh workspace.
+ *
+ * The card is laid out once at the carousel's large size and scaled by the
+ * overview; whatever changes per frame stays outside the clip.
  */
 Item {
     id: cell
@@ -23,20 +30,77 @@ Item {
     property int idx: 0
     property bool isAdd: false
     property real radius: 0
-    // 1 for the card at the centre of the carousel, falling to 0 one card away.
+    // 1 for the card at the centre of the row, falling to 0 one card away.
     property real nearness: 0
 
+    readonly property real reveal: cell.ov ? cell.ov.reveal : 1
     readonly property bool centred: cell.nearness > 0.5
+    readonly property bool onScreen: !!cell.ov && !cell.isAdd && cell.wsId === cell.ov.activeWsId
     readonly property int targetWs: cell.isAdd ? (cell.ov ? cell.ov.newWsId : 0) : cell.wsId
     readonly property bool hot: !!cell.ov && cell.ov.dragging
         && cell.ov.dragTargetWs === cell.targetWs && cell.ov.dragTargetWs !== cell.ov.dragSrcWs
+    readonly property bool changed: !cell.isAdd && !cell.onScreen && Seen.changed(cell.wsId)
     readonly property var layout: (cell.ov && !cell.isAdd) ? cell.ov.windowCards(cell.wsId) : ({ cards: [] })
+
+    // where the sun stands: -1 low on the left (morning), 0 overhead, 1 low on the
+    // right (evening). Shadows fall to the other side, long when it is low and
+    // short at noon, and there are none once it has set.
+    readonly property real sunSide: Daylight.sunSide
+    readonly property real sunLow: 1 - Math.sin(Math.PI * Daylight.sunT)
+    readonly property real shadowLen: cell.height * (0.1 + 0.22 * cell.sunLow)
+    readonly property real shadowSkew: -cell.sunSide * cell.shadowLen * 1.2
+
+    // the hard shadow the postcard casts on the sea, away from the sun.
+    Shape {
+        visible: !cell.isAdd && Daylight.sunUp
+        opacity: cell.reveal
+        x: 0
+        y: cell.height
+        width: cell.width
+        height: cell.shadowLen
+        ShapePath {
+            fillColor: Theme.shadowInk
+            strokeColor: "transparent"
+            startX: 0; startY: 0
+            PathLine { x: cell.width; y: 0 }
+            PathLine { x: cell.width + cell.shadowSkew; y: cell.shadowLen }
+            PathLine { x: cell.shadowSkew; y: cell.shadowLen }
+            PathLine { x: 0; y: 0 }
+        }
+    }
+
+    // the sun's rim light, on the side the sun stands: the one mark of selection.
+    RectangularShadow {
+        anchors.fill: face
+        radius: cell.radius
+        blur: 54 * cell.s
+        spread: 2 * cell.s
+        offset: Qt.vector2d((Daylight.sunUp ? cell.sunSide * 10 : 0) * cell.s, -8 * cell.s)
+        color: Qt.alpha(cell.hot ? Theme.chrome : Theme.coral, 0.9)
+        opacity: Math.max(cell.nearness, cell.hot ? 1 : 0) * cell.reveal
+        // the add card is see-through, so the glow would fill it; it lights its
+        // dashed outline instead.
+        visible: !cell.isAdd && opacity > 0.01
+    }
+
+    // the postcard's chrome frame, grown in with the zoom so the full-screen start
+    // is the bare screen.
+    Rectangle {
+        visible: !cell.isAdd
+        anchors.fill: face
+        anchors.margins: -Theme.frame * cell.s
+        radius: cell.radius + Theme.frame * cell.s
+        color: Theme.chrome
+        opacity: cell.reveal
+        border.width: (cell.centred || cell.hot) ? 2 * cell.s : 0
+        border.color: Theme.peach
+    }
 
     ClippingRectangle {
         id: face
         anchors.fill: parent
         radius: cell.radius
-        color: cell.isAdd ? Qt.alpha(Theme.cardTop, 0.55) : Theme.cardBot
+        color: cell.isAdd ? "transparent" : Theme.cardBot
 
         Image {
             anchors.fill: parent
@@ -82,57 +146,77 @@ Item {
                 radius: Theme.tileRadius * cell.s
             }
         }
-
-        // the add card's mark: a drawn plus on a disc that inverts to the bone
-        // plate when a dragged window would land here.
-        Rectangle {
-            id: addMark
-            readonly property color ink: cell.hot ? Theme.inkOnPlate : Theme.bright
-            anchors.centerIn: parent
-            visible: cell.isAdd
-            width: Tokens.s7 * 1.5 * cell.s
-            height: width
-            radius: width / 2
-            color: cell.hot ? Theme.plate : Qt.alpha(Theme.bright, 0.08)
-            border.width: 1
-            border.color: cell.hot ? Theme.plate : Theme.lineStrong
-            Behavior on color { ColorAnimation { duration: Motion.highlight } }
-
-            Rectangle { anchors.centerIn: parent; width: addMark.width * 0.36; height: 2 * cell.s; radius: height / 2; color: addMark.ink }
-            Rectangle { anchors.centerIn: parent; width: 2 * cell.s; height: addMark.width * 0.36; radius: width / 2; color: addMark.ink }
-        }
-
     }
 
-    // Outside the clip on purpose: whatever changes per frame (the dimming as the
-    // carousel glides, the fade with the zoom) stays off the clipped layer, which
-    // is then drawn once per open.
+    // the add card: a dashed postcard outline and a drawn plus.
+    Shape {
+        visible: cell.isAdd
+        anchors.fill: parent
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            strokeColor: (cell.hot || cell.centred) ? Theme.chrome : Qt.alpha(Theme.chrome, 0.75)
+            strokeWidth: (cell.centred ? 3 : 2) * cell.s
+            strokeStyle: ShapePath.DashLine
+            dashPattern: [4, 3]
+            fillColor: (cell.hot || cell.centred) ? Qt.alpha(Theme.chrome, 0.2) : Qt.alpha(Theme.chrome, 0.1)
+            PathRectangle {
+                x: 1 * cell.s
+                y: 1 * cell.s
+                width: cell.width - 2 * cell.s
+                height: cell.height - 2 * cell.s
+                radius: cell.radius
+            }
+        }
+    }
+    Item {
+        visible: cell.isAdd
+        anchors.centerIn: parent
+        width: cell.height * 0.22
+        height: width
+        Rectangle { anchors.centerIn: parent; width: parent.width; height: 3 * cell.s; radius: height / 2; color: Theme.chrome }
+        Rectangle { anchors.centerIn: parent; width: 3 * cell.s; height: parent.height; radius: width / 2; color: Theme.chrome }
+    }
+
     Text {
         anchors.centerIn: parent
         visible: !cell.isAdd && cell.layout.cards.length === 0
         text: I18n.tr("Empty workspace")
         color: Theme.subtle
         font.family: Theme.font
-        font.pixelSize: Tokens.fBody * cell.s
-        opacity: cell.ov ? cell.ov.reveal : 1
+        font.pixelSize: Math.round(Theme.fLead * cell.s)
+        opacity: cell.reveal
     }
 
-    // side cards sink back so the centred one reads as the subject.
+    // side cards sink back under the haze so the sunlit one reads as the subject.
     Rectangle {
+        visible: !cell.isAdd
         anchors.fill: parent
         radius: cell.radius
-        color: Theme.shadow
-        opacity: 0.45 * (1 - cell.nearness)
+        color: Theme.navy
+        opacity: 0.32 * (1 - cell.nearness) * cell.reveal
     }
 
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: -1
-        radius: cell.radius + 1
-        color: "transparent"
-        border.width: cell.hot ? 2 * cell.s : 1
-        border.color: cell.hot ? Theme.ring : Theme.line
-        opacity: cell.ov ? cell.ov.reveal : 1
-        Behavior on border.color { ColorAnimation { duration: Motion.highlight } }
+    // the glow a changed workspace holds until it is seen.
+    Item {
+        visible: cell.changed
+        opacity: cell.reveal
+        x: cell.width - width / 2
+        y: -height / 2
+        width: 22 * cell.s
+        height: width
+
+        RectangularShadow {
+            anchors.fill: parent
+            radius: width / 2
+            blur: 18 * cell.s
+            color: Theme.aqua
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: width / 2
+            color: Theme.foam
+            border.width: 2 * cell.s
+            border.color: Theme.aqua
+        }
     }
 }

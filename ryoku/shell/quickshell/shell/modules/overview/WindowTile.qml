@@ -81,7 +81,7 @@ Item {
         }
     }
 
-    // the bone ring a hovered window takes, standing a hairline off its edge.
+    // the chrome ring a hovered window takes, standing a hairline off its edge.
     Rectangle {
         anchors.fill: parent
         anchors.margins: -Tokens.s1 * tile.s
@@ -115,7 +115,7 @@ Item {
             elide: Text.ElideRight
             color: Theme.bright
             font.family: Theme.font
-            font.pixelSize: Tokens.fSmall * tile.s
+            font.pixelSize: Math.round(Theme.fSmall * tile.s)
         }
     }
 
@@ -171,8 +171,7 @@ Item {
         }
     }
 
-    // close: a drawn cross on a dark disc that inverts to the bone plate under
-    // the pointer.
+    // close: a drawn cross on a dark disc that turns coral under the pointer.
     Rectangle {
         id: closeBtn
         readonly property color ink: closeArea.containsMouse ? Theme.inkOnPlate : Theme.bright
