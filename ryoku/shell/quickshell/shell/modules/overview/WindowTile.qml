@@ -13,7 +13,8 @@ import shell.services as Svc
  * the window's real place on the desktop. On the focused card it answers the
  * pointer like a window in GNOME's overview: hover rings it and names it, the
  * round button closes it, a click focuses it, and a press-drag carries it to
- * another workspace or desktop. On a side card it only shows.
+ * another workspace or desktop. A press held still instead lifts its whole
+ * workspace to rearrange the row. On a side card it only shows.
  */
 Item {
     id: tile
@@ -21,6 +22,8 @@ Item {
     property real s: 1
     property var ov: null
     property int wsId: -1
+    // the workspace card's place in the row, for lifting the whole workspace.
+    property int idx: -1
     property var win: ({})
     property bool interactive: false
     property real radius: 0
@@ -79,6 +82,32 @@ Item {
                     shot.captureFrame();
             }
         }
+
+        // A capture asked for while its window is still changing workspace (a
+        // rearrangement) can come back empty; ask again a few times.
+        Timer {
+            id: recapture
+            property int tries: 0
+            interval: 300
+            repeat: true
+            running: false
+            onTriggered: {
+                if (shot.hasContent || !shot.captureSource || recapture.tries >= 3) {
+                    recapture.stop();
+                    return;
+                }
+                recapture.tries++;
+                shot.captureFrame();
+            }
+        }
+        Connections {
+            target: shot
+            function onCaptureSourceChanged() {
+                recapture.tries = 0;
+                if (shot.captureSource)
+                    recapture.restart();
+            }
+        }
     }
 
     // the chrome ring a hovered window takes, standing a hairline off its edge.
@@ -122,7 +151,7 @@ Item {
     MouseArea {
         id: pointer
         anchors.fill: parent
-        enabled: tile.interactive
+        enabled: tile.interactive || pointer.carrying
         hoverEnabled: true
         preventStealing: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -130,21 +159,44 @@ Item {
         property real downX: 0
         property real downY: 0
         property bool armed: false
+        property bool carrying: false
         property int button: Qt.LeftButton
+
+        // held still, the press lifts the whole workspace instead of this window.
+        Timer {
+            id: tileHold
+            interval: Motion.hold
+            onTriggered: {
+                if (!pointer.armed || !tile.ov || tile.ov.dragging)
+                    return;
+                var p = pointer.mapToItem(tile.ov, pointer.downX, pointer.downY);
+                pointer.carrying = tile.ov.beginArrange(tile.idx, p.x);
+                if (pointer.carrying)
+                    pointer.armed = false;
+            }
+        }
 
         // left arms a drag-or-focus; right never drags, it enters the workspace.
         onPressed: (m) => {
             pointer.button = m.button;
             pointer.armed = m.button === Qt.LeftButton;
+            pointer.carrying = false;
             pointer.downX = m.x;
             pointer.downY = m.y;
+            if (pointer.armed)
+                tileHold.restart();
         }
         onPositionChanged: (m) => {
+            if (pointer.carrying && tile.ov) {
+                tile.ov.moveArrange(pointer.mapToItem(tile.ov, m.x, m.y).x);
+                return;
+            }
             if (!pointer.armed || !tile.ov)
                 return;
             if (!tile.ov.dragging) {
                 if (Math.abs(m.x - pointer.downX) + Math.abs(m.y - pointer.downY) < 7 * tile.s)
                     return;
+                tileHold.stop();
                 tile.ov.dragging = true;
                 tile.ov.dragAddr = tile.addr;
                 tile.ov.dragSrcWs = tile.wsId;
@@ -154,6 +206,13 @@ Item {
             tile.ov.updateDrag(p.x, p.y);
         }
         onReleased: {
+            tileHold.stop();
+            if (pointer.carrying) {
+                pointer.carrying = false;
+                if (tile.ov)
+                    tile.ov.dropArrange();
+                return;
+            }
             if (tile.ov && tile.ov.dragging) {
                 tile.ov.commitDrop();
                 tile.ov.endDrag();
@@ -165,8 +224,13 @@ Item {
             pointer.armed = false;
         }
         onCanceled: {
-            if (tile.ov)
+            tileHold.stop();
+            if (tile.ov) {
+                if (pointer.carrying)
+                    tile.ov.cancelArrange();
                 tile.ov.endDrag();
+            }
+            pointer.carrying = false;
             pointer.armed = false;
         }
     }

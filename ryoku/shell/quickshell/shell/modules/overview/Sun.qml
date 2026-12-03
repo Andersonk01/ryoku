@@ -84,9 +84,11 @@ Item {
         }
     }
 
-    // 06 and 18 just above the horizon at the arc's ends, over the sun's disc.
+    // the arc's two ends just above the horizon, over the sun's disc: sunrise and
+    // sunset by day, sunset and sunrise by night.
     Repeater {
-        model: [{ h: "06", side: -1 }, { h: "18", side: 1 }]
+        model: Daylight.sunUp ? [{ h: "06", side: -1 }, { h: "18", side: 1 }]
+                              : [{ h: "18", side: -1 }, { h: "06", side: 1 }]
         delegate: Rectangle {
             id: endChip
             required property var modelData

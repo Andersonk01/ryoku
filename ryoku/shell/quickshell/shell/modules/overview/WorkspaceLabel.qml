@@ -11,7 +11,8 @@ import shell.services as Svc
  * A workspace's caption, hanging below the horizon under its card: the number in
  * Michroma, a chip per app open there, and the window count. Under the centred
  * card a second line names the app and the window in focus. Set at one size for
- * every card, so the row reads as a list even while the cards change scale.
+ * every card, so the row reads as a list even while the cards change scale. The
+ * caption is also the workspace's handle: drag it to rearrange the row.
  */
 Item {
     id: label
@@ -19,12 +20,20 @@ Item {
     property real s: 1
     property var ov: null
     property int wsId: -1
+    property int idx: -1
     property bool isAdd: false
     property real nearness: 0
     property color ink: Theme.ink
     property color inkSoft: Theme.inkSoft
 
-    readonly property var cards: (label.ov && !label.isAdd) ? label.ov.windowCards(label.wsId).cards : []
+    // live, except while a rearrangement settles (see WorkspaceCell).
+    readonly property var liveCards: (label.ov && !label.isAdd) ? label.ov.windowCards(label.wsId).cards : []
+    property var frozenCards: []
+    readonly property var cards: (label.ov && label.ov.freeze) ? label.frozenCards : label.liveCards
+    Connections {
+        target: label.ov
+        function onSnapshot() { label.frozenCards = label.liveCards; }
+    }
     readonly property int position: label.ov ? (((label.wsId - 1) % label.ov.perDesktop) + 1) : label.wsId
     readonly property var apps: {
         var seen = ({}), out = [];
@@ -56,6 +65,47 @@ Item {
     readonly property int maxChips: Math.max(1, Math.floor((label.width - 130 * label.s) / (38 * label.s)))
 
     height: 64 * label.s
+
+    // the caption is the workspace's handle: a click selects its card, a drag
+    // lifts the workspace to rearrange the row.
+    MouseArea {
+        id: handle
+        anchors.fill: parent
+        enabled: !label.isAdd
+        preventStealing: true
+        cursorShape: handle.carrying ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        property real downX: 0
+        property bool carrying: false
+        property bool lifted: false
+        onPressed: (m) => {
+            handle.downX = m.x;
+            handle.carrying = false;
+            handle.lifted = false;
+        }
+        onPositionChanged: (m) => {
+            if (!label.ov)
+                return;
+            if (!handle.carrying && !handle.lifted && Math.abs(m.x - handle.downX) > 7 * label.s) {
+                handle.carrying = label.ov.beginArrange(label.idx, handle.mapToItem(label.ov, m.x, m.y).x);
+                handle.lifted = handle.carrying;
+            }
+            if (handle.carrying)
+                label.ov.moveArrange(handle.mapToItem(label.ov, m.x, m.y).x);
+        }
+        onReleased: {
+            if (handle.carrying) {
+                handle.carrying = false;
+                label.ov.dropArrange();
+            }
+        }
+        onCanceled: {
+            if (handle.carrying) {
+                handle.carrying = false;
+                label.ov.cancelArrange();
+            }
+        }
+        onClicked: if (label.ov && !handle.lifted && !label.ov.arranging && !label.ov.freeze) label.ov.select(label.idx)
+    }
 
     Row {
         id: head

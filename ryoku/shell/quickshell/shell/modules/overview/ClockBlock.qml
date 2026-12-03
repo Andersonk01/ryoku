@@ -84,7 +84,10 @@ Column {
                 color: Svc.Weather.isDay ? Theme.coral : Theme.lavender
             }
             Text {
-                text: Svc.Weather.temp.replace(/\s*°\s*/, " °") + (Svc.Weather.condition.length > 0 ? "  ·  " + Svc.Weather.condition : "")
+                // the daemon sends "28°C"; the single ℃/℉ glyph after a thin space sets
+                // tight where the face's free-standing degree sign leaves a gap.
+                text: Svc.Weather.temp.replace(/\s*°\s*C\s*$/, "\u2009\u2103").replace(/\s*°\s*F\s*$/, "\u2009\u2109")
+                    + (Svc.Weather.condition.length > 0 ? "  ·  " + Svc.Weather.condition : "")
                 color: Theme.chrome
                 font.family: Theme.font
                 font.pixelSize: Math.round(Theme.fBody * clock.s)

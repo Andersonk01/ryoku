@@ -8,8 +8,9 @@ import "Singletons"
  * The sky above the horizon, and the clock it keeps: an airbrushed gradient that
  * follows the hour (Daylight), and the sun on a half circle standing on the
  * horizon, rising at 06 on the left and setting into the sea at 18 on the right,
- * centred over the selected card. The stretch of the day already gone is drawn
- * solid, the rest dotted, with a tick every hour and a numeral every three. The
+ * centred over the selected card. By night the same arc counts the night, 18 to
+ * 06, as the moon walks it. The stretch already gone is drawn solid, the rest
+ * dotted, with a tick every hour and a numeral every three. The
  * sun and moon themselves (Sun.qml) are drawn above the cards; Sky only works out
  * where they stand.
  */
@@ -28,7 +29,7 @@ Item {
     readonly property real sunX: sky.arcCX + sky.arcR * Math.cos(sky.angle)
     readonly property real sunY: sky.height + sky.arcR * Math.sin(sky.angle)
     // night before dawn: nothing of the day is gone yet; after dusk: all of it.
-    readonly property real goneDeg: Daylight.sunUp ? sky.sunDeg - sky.startDeg : (Daylight.hour > 18 ? sky.spanDeg : 0)
+    readonly property real goneDeg: sky.spanDeg * (Daylight.sunUp ? Daylight.sunT : sky.moonT)
     // the moon's place on the same arc through the night, 18 on the left to 06.
     readonly property real moonT: ((Daylight.hour - 18 + 24) % 24) / 12
     readonly property real moonAngle: sky.deg(sky.moonT) * Math.PI / 180
@@ -120,7 +121,7 @@ Item {
                 Text {
                     id: hourText
                     anchors.centerIn: parent
-                    text: String(6 + tick.index).padStart(2, "0")
+                    text: String(((Daylight.sunUp ? 6 : 18) + tick.index) % 24).padStart(2, "0")
                     color: Theme.chrome
                     font.family: Theme.display
                     font.pixelSize: Math.round(Theme.fMicro * sky.s)

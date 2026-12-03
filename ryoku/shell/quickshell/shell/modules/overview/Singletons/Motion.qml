@@ -34,5 +34,7 @@ Singleton {
     // window captures to land rather than opening on app icons, and for this many
     // frames, so the first and heaviest one is not inside the animation.
     readonly property int captureLead: 90
+    // how long a press rests on a workspace before it lifts for rearranging.
+    readonly property int hold: 380
     readonly property int warmFrames: 3
 }

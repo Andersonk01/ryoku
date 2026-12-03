@@ -40,7 +40,15 @@ Item {
     readonly property bool hot: !!cell.ov && cell.ov.dragging
         && cell.ov.dragTargetWs === cell.targetWs && cell.ov.dragTargetWs !== cell.ov.dragSrcWs
     readonly property bool changed: !cell.isAdd && !cell.onScreen && Seen.changed(cell.wsId)
-    readonly property var layout: (cell.ov && !cell.isAdd) ? cell.ov.windowCards(cell.wsId) : ({ cards: [] })
+    // the windows to draw: live, except while a rearrangement settles, when the
+    // card keeps the picture it had so nothing flickers as windows change places.
+    readonly property var liveLayout: (cell.ov && !cell.isAdd) ? cell.ov.windowCards(cell.wsId) : ({ cards: [] })
+    property var frozenLayout: ({ cards: [] })
+    readonly property var layout: (cell.ov && cell.ov.freeze) ? cell.frozenLayout : cell.liveLayout
+    Connections {
+        target: cell.ov
+        function onSnapshot() { cell.frozenLayout = cell.liveLayout; }
+    }
 
     // where the sun stands: -1 low on the left (morning), 0 overhead, 1 low on the
     // right (evening). Shadows fall to the other side, long when it is low and
@@ -113,12 +121,66 @@ Item {
             sourceSize.width: cell.ov ? Math.round(cell.ov.width) : 1920
         }
 
+        // bare wallpaper: a click selects or enters; a press held still, or a drag,
+        // lifts the whole workspace to rearrange the row.
         MouseArea {
+            id: faceArea
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton
-            cursorShape: Qt.PointingHandCursor
+            cursorShape: faceArea.carrying ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+            preventStealing: true
+            property real downX: 0
+            property real downY: 0
+            property bool carrying: false
+            property bool lifted: false
+
+            function lift(x, y) {
+                if (!cell.ov || cell.isAdd)
+                    return;
+                var p = faceArea.mapToItem(cell.ov, x, y);
+                faceArea.carrying = cell.ov.beginArrange(cell.idx, p.x);
+                faceArea.lifted = faceArea.lifted || faceArea.carrying;
+            }
+            Timer {
+                id: faceHold
+                interval: Motion.hold
+                onTriggered: faceArea.lift(faceArea.downX, faceArea.downY)
+            }
+
+            onPressed: (m) => {
+                faceArea.downX = m.x;
+                faceArea.downY = m.y;
+                faceArea.carrying = false;
+                faceArea.lifted = false;
+                if (m.button === Qt.LeftButton)
+                    faceHold.restart();
+            }
+            onPositionChanged: (m) => {
+                if (!(faceArea.pressedButtons & Qt.LeftButton) || !cell.ov)
+                    return;
+                if (!faceArea.carrying && Math.abs(m.x - faceArea.downX) + Math.abs(m.y - faceArea.downY) > 7 * cell.s) {
+                    faceHold.stop();
+                    faceArea.lift(m.x, m.y);
+                }
+                if (faceArea.carrying)
+                    cell.ov.moveArrange(faceArea.mapToItem(cell.ov, m.x, m.y).x);
+            }
+            onReleased: {
+                faceHold.stop();
+                if (faceArea.carrying) {
+                    faceArea.carrying = false;
+                    cell.ov.dropArrange();
+                }
+            }
+            onCanceled: {
+                faceHold.stop();
+                if (faceArea.carrying) {
+                    faceArea.carrying = false;
+                    cell.ov.cancelArrange();
+                }
+            }
             onClicked: {
-                if (!cell.ov)
+                if (!cell.ov || faceArea.lifted || cell.ov.arranging || cell.ov.freeze)
                     return;
                 if (!cell.centred)
                     cell.ov.select(cell.idx);
@@ -141,6 +203,7 @@ Item {
                 s: cell.s
                 ov: cell.ov
                 wsId: cell.wsId
+                idx: cell.idx
                 win: entry
                 interactive: cell.centred && !!cell.ov && cell.ov.reveal > 0.98
                 radius: Theme.tileRadius * cell.s

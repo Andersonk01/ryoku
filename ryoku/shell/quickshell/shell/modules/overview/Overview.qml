@@ -211,7 +211,12 @@ Item {
     }
     // The viewed desktop's occupied workspaces plus the one on screen, then ONE
     // "+" slot that opens the next free workspace.
-    readonly property var slotModel: {
+    // the row held still while a rearrangement settles: the moves take the focus
+    // from workspace to workspace, and an empty one on screen would drop out of
+    // the row midway and recreate every card.
+    property var frozenSlots: []
+    readonly property var slotModel: root.freeze ? root.frozenSlots : root.liveSlots
+    readonly property var liveSlots: {
         var out = [];
         for (var i = 0; i < root.wsList.length; i++) {
             var id = root.wsList[i];
@@ -258,9 +263,10 @@ Item {
             return sign * a * first;
         return sign * (first + (a - 1) * (small + root.cardGap));
     }
-    // where card i is drawn now. Every card is laid out once at the large size and
-    // placed by scale, so the zoom and the glide never resize a clipped layer.
-    function cardBox(i) {
+    // where card i sits in the carousel. Every card is laid out once at the large
+    // size and placed by scale, so the zoom and the glide never resize a clipped
+    // layer.
+    function carouselBox(i) {
         var k = i - root.track;
         var n = root.nearScale(k);
         var z = root.zoomK;
@@ -271,6 +277,190 @@ Item {
             x: cx - w / 2, w: w,
             y: root.mix(0, root.horizonY - root.bigH * n, root.reveal)
         };
+    }
+    // where card i is drawn now: the carousel, morphing into the arranging strip.
+    // `vis` is the card's (gliding) place in the strip's previewed order, `carry`
+    // how far it is lifted onto the pointer.
+    function cardBox(i, vis, carry) {
+        var c = root.carouselBox(i);
+        var t = root.arrangeT;
+        if (t <= 0 || i >= root.arrangeCount)
+            return c;
+        var base = root.stripW / root.bigW;
+        var sc = base * (1 + 0.08 * carry);
+        var w = root.bigW * sc;
+        var slotX = root.stripX0 + vis * (root.stripW + root.stripGap) + (root.stripW - w) / 2;
+        var sx = root.mix(slotX, root.arrangeX - w / 2, carry);
+        var sy = root.horizonY - root.bigH * sc - 22 * root.s * carry;
+        return {
+            k: root.mix(c.k, 0, t), scale: root.mix(c.scale, sc, t),
+            near: root.mix(c.near, carry, t),
+            x: root.mix(c.x, sx, t), w: root.mix(c.w, w, t), y: root.mix(c.y, sy, t)
+        };
+    }
+
+    // ---- arranging: pick a workspace up and drop it elsewhere in the row --------
+    // A press held on a card (or a drag on its caption or bare wallpaper) lifts it:
+    // the row becomes an even strip, the card rides the pointer and the others
+    // glide apart. On drop the windows move between the workspace ids so the
+    // contents take the new order; the cards keep the picture they had until the
+    // window manager reports every move, then the strip settles back.
+    property bool arranging: false
+    property bool freeze: false
+    property int arrangeIdx: -1
+    property int arrangeTarget: -1
+    property real arrangeX: 0
+    // jumps the cards' places without a glide, the frame the frozen pictures are
+    // swapped for the live ones.
+    property bool visInstant: false
+    property var pendingPlan: []
+    property int followWs: -1
+    signal snapshot()
+
+    property real arrangeT: (root.arranging || root.freeze) ? 1 : 0
+    Behavior on arrangeT {
+        NumberAnimation {
+            duration: Motion.slide
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Motion.curveSlide
+        }
+    }
+
+    readonly property int arrangeCount: Math.max(0, root.slotCount - 1)
+    readonly property real stripGap: 28 * root.s
+    readonly property real stripW: Math.min(root.bigW * 0.62,
+        (root.width - 2 * root.margin - Math.max(0, root.arrangeCount - 1) * root.stripGap) / Math.max(1, root.arrangeCount))
+    readonly property real stripX0: (root.width - (root.arrangeCount * root.stripW + Math.max(0, root.arrangeCount - 1) * root.stripGap)) / 2
+
+    function previewIndex(i) {
+        if (!(root.arranging || root.freeze) || root.arrangeIdx < 0 || i >= root.arrangeCount)
+            return i;
+        var from = root.arrangeIdx, to = root.arrangeTarget;
+        if (i === from) return to;
+        if (from < to && i > from && i <= to) return i - 1;
+        if (from > to && i >= to && i < from) return i + 1;
+        return i;
+    }
+    function canArrange(i) {
+        return i >= 0 && i < root.arrangeCount && root.arrangeCount > 1
+            && root.reveal > 0.98 && !root.dragging && !root.freeze && !root.arranging;
+    }
+    function beginArrange(i, px) {
+        if (!root.canArrange(i))
+            return false;
+        root.arrangeIdx = i;
+        root.arrangeTarget = i;
+        root.arrangeX = px;
+        root.arranging = true;
+        return true;
+    }
+    function moveArrange(px) {
+        if (!root.arranging)
+            return;
+        root.arrangeX = px;
+        var slot = Math.floor((px - root.stripX0 + root.stripGap / 2) / (root.stripW + root.stripGap));
+        root.arrangeTarget = Math.max(0, Math.min(root.arrangeCount - 1, slot));
+    }
+    function cancelArrange() {
+        root.arranging = false;
+        root.arrangeIdx = -1;
+        root.arrangeTarget = -1;
+    }
+    function dropArrange() {
+        if (!root.arranging)
+            return;
+        if (root.arrangeTarget === root.arrangeIdx) {
+            root.cancelArrange();
+            return;
+        }
+        root.snapshot();
+        root.frozenSlots = root.liveSlots;
+        root.freeze = true;
+        root.arranging = false;
+        if (root.applyArrange()) {
+            settle.ticks = 0;
+            settle.restart();
+        } else {
+            root.finishArrange();
+        }
+    }
+    // move every window so that the workspace now at place p holds the windows of
+    // the one previewed there; the ids keep their order, the contents change.
+    function applyArrange() {
+        var n = root.arrangeCount;
+        var ids = [];
+        for (var i = 0; i < n; i++)
+            ids.push(root.slotModel[i].wsId);
+        var order = ids.slice();
+        var carried = order.splice(root.arrangeIdx, 1)[0];
+        order.splice(root.arrangeTarget, 0, carried);
+        var dest = ({});
+        for (var p = 0; p < n; p++)
+            dest[order[p]] = ids[p];
+        var plan = [];
+        var wins = Wm.windows;
+        for (var j = 0; j < wins.length; j++) {
+            var src = Number(wins[j].workspace);
+            if (dest[src] !== undefined && dest[src] !== src)
+                plan.push({ id: wins[j].id, to: dest[src] });
+        }
+        if (plan.length === 0)
+            return false;
+        // the screen should end where its own windows end; a move takes the focus
+        // with it, so the screen is set once every move has landed (finishArrange).
+        var follow = dest[root.activeWsId];
+        root.followWs = follow !== undefined ? follow : root.activeWsId;
+        root.pendingPlan = plan;
+        Seen.paused = true;
+        Seen.remap(dest);
+        for (var q = 0; q < plan.length; q++)
+            Wm.moveWindowToWorkspace(plan[q].id, plan[q].to);
+        return true;
+    }
+    function planSettled() {
+        var at = ({});
+        var wins = Wm.windows;
+        for (var i = 0; i < wins.length; i++)
+            at[String(wins[i].id)] = wins[i].workspace;
+        for (var q = 0; q < root.pendingPlan.length; q++)
+            if (at[String(root.pendingPlan[q].id)] !== String(root.pendingPlan[q].to))
+                return false;
+        return true;
+    }
+    function finishArrange() {
+        var follow = root.followWs;
+        if (follow > 0 && follow !== root.activeWsId)
+            Wm.focusWorkspace(String(follow));
+        root.followWs = -1;
+        Seen.paused = false;
+        root.visInstant = true;
+        root.freeze = false;
+        root.arrangeIdx = -1;
+        root.arrangeTarget = -1;
+        root.pendingPlan = [];
+        // the carousel comes back already centred on the screen's own workspace.
+        var i = root.slotIndexOfWs(follow > 0 ? follow : root.activeWsId);
+        if (i >= 0) {
+            root.selected = i;
+            glide.stop();
+            root.track = i;
+        }
+        Qt.callLater(function () { root.visInstant = false; });
+    }
+    Timer {
+        id: settle
+        property int ticks: 0
+        interval: 100
+        repeat: true
+        onTriggered: {
+            settle.ticks++;
+            // let the dropped card finish gliding into its place before the strip
+            // turns back into the carousel.
+            if ((root.planSettled() && settle.ticks * settle.interval >= Motion.standard) || settle.ticks > 15) {
+                settle.stop();
+                root.finishArrange();
+            }
+        }
     }
 
     // ---- selection: scroll / Tab move it, Enter or click commits -------------
@@ -369,6 +559,10 @@ Item {
     // Esc and a click on bare backdrop: back to the workspace on screen, so the
     // closing zoom lands where the desktop actually is.
     function dismiss() {
+        if (root.arranging) {
+            root.cancelArrange();
+            return;
+        }
         if (root.viewedDesktop !== root.activeDesktop)
             root.viewedDesktop = root.activeDesktop;
         var i = root.slotIndexOfWs(root.activeWsId);
@@ -563,7 +757,17 @@ Item {
             id: card
             required property int index
             readonly property var slot: root.slotModel[card.index] || ({ wsId: -1, add: true })
-            readonly property var box: root.cardBox(card.index)
+            // place in the arranging strip and lift onto the pointer, both gliding.
+            property real vis: root.previewIndex(card.index)
+            Behavior on vis {
+                enabled: !root.visInstant
+                NumberAnimation { duration: Motion.standard; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.curveSlide }
+            }
+            property real carry: (root.arranging && card.index === root.arrangeIdx) ? 1 : 0
+            Behavior on carry {
+                NumberAnimation { duration: Motion.standard; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.curveSlide }
+            }
+            readonly property var box: root.cardBox(card.index, card.vis, card.carry)
             // layout size over the carousel size: 1, or the screen for the zoom card.
             readonly property real res: (root.bigW > 0 && card.index === root.zoomIndex) ? root.width / root.bigW : 1
             width: root.bigW * card.res
@@ -573,7 +777,9 @@ Item {
             y: card.box.y
             scale: card.box.scale / card.res
             visible: Math.abs(card.box.k) < 3.5
-            z: 10 - Math.abs(card.box.k)
+            z: card.carry > 0 ? 30 : 10 - Math.abs(card.box.k)
+            // the add card steps aside while the row is arranged.
+            opacity: card.slot.add === true ? 1 - root.arrangeT : 1
             s: root.s * card.res
             ov: root
             idx: card.index
@@ -590,15 +796,19 @@ Item {
             id: caption
             required property int index
             readonly property var slot: root.slotModel[caption.index] || ({ wsId: -1, add: true })
-            readonly property var box: root.cardBox(caption.index)
+            readonly property var box: {
+                var c = cards.itemAt(caption.index);
+                return c ? c.box : root.carouselBox(caption.index);
+            }
             x: caption.box.x
             y: root.horizonY + 20 * root.s
             width: caption.box.w
             visible: Math.abs(caption.box.k) < 3.5
-            opacity: root.reveal * root.reveal
+            opacity: root.reveal * root.reveal * (caption.slot.add === true ? 1 - root.arrangeT : 1)
             z: 15
             s: root.s
             ov: root
+            idx: caption.index
             wsId: caption.slot.wsId
             isAdd: caption.slot.add === true
             nearness: caption.box.near

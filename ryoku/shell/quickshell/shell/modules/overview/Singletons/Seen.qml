@@ -11,6 +11,10 @@ Singleton {
     id: root
 
     property var marks: ({})
+    // held while the overview moves windows between workspaces in bulk: the
+    // moves sweep the focus across workspaces that are only half filled.
+    property bool paused: false
+    onPausedChanged: if (!root.paused && root.onScreen) root.markSeen(root.onScreen.name)
 
     function signature(wsId) {
         var ids = [];
@@ -22,12 +26,24 @@ Singleton {
         return ids.join(",");
     }
     function markSeen(wsId) {
+        if (root.paused)
+            return;
         var key = String(wsId);
         var sig = root.signature(wsId);
         if (root.marks[key] === sig)
             return;
         var next = Object.assign({}, root.marks);
         next[key] = sig;
+        root.marks = next;
+    }
+    // windows moved between workspaces in bulk (the overview's rearranging):
+    // carry each mark to the workspace its windows now live in.
+    function remap(dest) {
+        var next = ({});
+        for (var key in root.marks) {
+            var to = dest[Number(key)];
+            next[to !== undefined ? String(to) : key] = root.marks[key];
+        }
         root.marks = next;
     }
     function changed(wsId) {
