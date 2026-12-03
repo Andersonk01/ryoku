@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Widgets
 import "Singletons"
+import Ryoku.Ui.Singletons
 import shell.services as Svc
 
 /**
@@ -29,16 +30,16 @@ Item {
         && thumb.ov.dragTargetWs === thumb.targetWs && thumb.ov.dragTargetWs !== thumb.ov.dragSrcWs
     readonly property var layout: (thumb.ov && !thumb.isAdd) ? thumb.ov.windowCards(thumb.wsId) : ({ cards: [] })
 
-    scale: (area.containsMouse || thumb.hot) ? 1.06 : 1
+    scale: (area.containsMouse || thumb.hot) ? 1.04 : 1
     Behavior on scale { NumberAnimation { duration: Motion.fast; easing.type: Motion.easeStandard } }
 
     Rectangle {
         anchors.fill: parent
-        anchors.margins: -4 * thumb.s
-        radius: Theme.thumbRadius * thumb.s + 4 * thumb.s
+        anchors.margins: -Tokens.s1 * thumb.s
+        radius: Theme.thumbRadius * thumb.s + Tokens.s1 * thumb.s
         color: "transparent"
         border.width: 2 * thumb.s
-        border.color: Theme.brand
+        border.color: Theme.ring
         opacity: (thumb.selected || thumb.hot) ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Motion.fast } }
     }
@@ -49,7 +50,7 @@ Item {
         radius: Theme.thumbRadius * thumb.s
         color: thumb.isAdd ? Qt.alpha(Theme.cardTop, 0.55) : Theme.cardBot
         border.width: 1
-        border.color: area.containsMouse ? Theme.frameBorder : Theme.hair
+        border.color: area.containsMouse ? Theme.lineStrong : Theme.line
 
         Image {
             anchors.fill: parent
@@ -75,7 +76,7 @@ Item {
                 radius: Math.min(4 * thumb.s, width / 4)
                 color: Qt.alpha(Theme.tileBg, 0.88)
                 border.width: 1
-                border.color: Theme.hair
+                border.color: Theme.line
 
                 IconImage {
                     anchors.centerIn: parent
@@ -95,19 +96,19 @@ Item {
         Item {
             anchors.fill: parent
             visible: thumb.isAdd
-            Rectangle { anchors.centerIn: parent; width: 18 * thumb.s; height: 2 * thumb.s; radius: height / 2; color: thumb.hot ? Theme.brand : Theme.subtle }
-            Rectangle { anchors.centerIn: parent; width: 2 * thumb.s; height: 18 * thumb.s; radius: width / 2; color: thumb.hot ? Theme.brand : Theme.subtle }
+            Rectangle { anchors.centerIn: parent; width: Tokens.s4 * thumb.s; height: 2 * thumb.s; radius: height / 2; color: thumb.hot ? Theme.ring : Theme.subtle }
+            Rectangle { anchors.centerIn: parent; width: 2 * thumb.s; height: Tokens.s4 * thumb.s; radius: width / 2; color: thumb.hot ? Theme.ring : Theme.subtle }
         }
     }
 
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.bottom
-        anchors.topMargin: 8 * thumb.s
+        anchors.topMargin: Tokens.s2 * thumb.s
         width: 6 * thumb.s
         height: width
         radius: width / 2
-        color: Theme.brand
+        color: Theme.ring
         visible: thumb.active
     }
 

@@ -83,19 +83,23 @@ Item {
             }
         }
 
+        // the add card's mark: a drawn plus on a disc that inverts to the bone
+        // plate when a dragged window would land here.
         Rectangle {
+            id: addMark
+            readonly property color ink: cell.hot ? Theme.inkOnPlate : Theme.bright
             anchors.centerIn: parent
             visible: cell.isAdd
-            width: 72 * cell.s
+            width: Tokens.s7 * 1.5 * cell.s
             height: width
             radius: width / 2
-            color: cell.hot ? Theme.brand : Qt.alpha(Theme.bright, 0.08)
+            color: cell.hot ? Theme.plate : Qt.alpha(Theme.bright, 0.08)
             border.width: 1
-            border.color: Theme.frameBorder
+            border.color: cell.hot ? Theme.plate : Theme.lineStrong
             Behavior on color { ColorAnimation { duration: Motion.highlight } }
 
-            Rectangle { anchors.centerIn: parent; width: 26 * cell.s; height: 3 * cell.s; radius: height / 2; color: Theme.bright }
-            Rectangle { anchors.centerIn: parent; width: 3 * cell.s; height: 26 * cell.s; radius: width / 2; color: Theme.bright }
+            Rectangle { anchors.centerIn: parent; width: addMark.width * 0.36; height: 2 * cell.s; radius: height / 2; color: addMark.ink }
+            Rectangle { anchors.centerIn: parent; width: 2 * cell.s; height: addMark.width * 0.36; radius: width / 2; color: addMark.ink }
         }
 
     }
@@ -109,7 +113,7 @@ Item {
         text: I18n.tr("Empty workspace")
         color: Theme.subtle
         font.family: Theme.font
-        font.pixelSize: 15 * cell.s
+        font.pixelSize: Tokens.fBody * cell.s
         opacity: cell.ov ? cell.ov.reveal : 1
     }
 
@@ -126,8 +130,8 @@ Item {
         anchors.margins: -1
         radius: cell.radius + 1
         color: "transparent"
-        border.width: cell.hot ? 3 * cell.s : 1
-        border.color: cell.hot ? Theme.brand : Theme.hair
+        border.width: cell.hot ? 2 * cell.s : 1
+        border.color: cell.hot ? Theme.ring : Theme.line
         opacity: cell.ov ? cell.ov.reveal : 1
         Behavior on border.color { ColorAnimation { duration: Motion.highlight } }
     }

@@ -229,13 +229,13 @@ Item {
     // ---- layout ---------------------------------------------------------------
     readonly property real thumbH: Math.round(Math.min(root.height * 0.09, 96 * root.s))
     readonly property real thumbW: Math.round(root.thumbH / root.aspect)
-    readonly property real thumbGap: 16 * root.s
-    readonly property real stripTop: 30 * root.s
-    readonly property real regionTop: root.stripTop + root.thumbH + 44 * root.s
-    readonly property real regionBottom: root.height - 48 * root.s
+    readonly property real thumbGap: Tokens.s4 * root.s
+    readonly property real stripTop: Tokens.s6 * root.s
+    readonly property real regionTop: root.stripTop + root.thumbH + Tokens.s7 * root.s
+    readonly property real regionBottom: root.height - Tokens.s7 * root.s
     readonly property real cardH: Math.max(120 * root.s, Math.min(root.regionBottom - root.regionTop, root.width * 0.66 * root.aspect))
     readonly property real cardW: root.cardH / root.aspect
-    readonly property real cardGap: 44 * root.s
+    readonly property real cardGap: Tokens.s7 * root.s
     readonly property real cardTop: root.regionTop + (root.regionBottom - root.regionTop - root.cardH) / 2
 
     function mix(a, b, t) { return a + (b - a) * t; }
@@ -486,8 +486,8 @@ Item {
     // ---- desktop pills + workspace strip ----------------------------------------
     DesktopStrip {
         id: desks
-        x: 32 * root.s
-        y: root.stripTop + (root.thumbH - height) / 2 + root.mix(-24 * root.s, 0, root.reveal)
+        x: Tokens.s6 * root.s
+        y: root.stripTop + (root.thumbH - height) / 2 + root.mix(-Tokens.s5 * root.s, 0, root.reveal)
         s: root.s
         ov: root
         opacity: root.reveal * root.reveal
@@ -543,7 +543,7 @@ Item {
         radius: Theme.tileRadius * root.s
         color: Theme.tileBg
         border.width: 2 * root.s
-        border.color: Theme.brand
+        border.color: Theme.ring
         contentInsideBorder: true
 
         ScreencopyView {

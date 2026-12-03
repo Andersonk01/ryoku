@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Widgets
 import "Singletons"
+import Ryoku.Ui.Singletons
 import shell.services as Svc
 
 /**
@@ -80,13 +81,14 @@ Item {
         }
     }
 
+    // the bone ring a hovered window takes, standing a hairline off its edge.
     Rectangle {
         anchors.fill: parent
-        anchors.margins: -3 * tile.s
-        radius: tile.radius + 3 * tile.s
+        anchors.margins: -Tokens.s1 * tile.s
+        radius: tile.radius + Tokens.s1 * tile.s
         color: "transparent"
         border.width: 2 * tile.s
-        border.color: Theme.brand
+        border.color: Theme.ring
         opacity: tile.hot ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Motion.fast } }
     }
@@ -94,24 +96,26 @@ Item {
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 10 * tile.s
-        width: Math.min(parent.width - 20 * tile.s, label.implicitWidth + 24 * tile.s)
-        height: label.implicitHeight + 10 * tile.s
+        anchors.bottomMargin: Tokens.s3 * tile.s
+        width: Math.min(parent.width - Tokens.s5 * tile.s, label.implicitWidth + Tokens.s5 * tile.s)
+        height: label.implicitHeight + Tokens.s2 * tile.s
         radius: height / 2
-        color: Qt.alpha(Theme.shadow, 0.66)
-        visible: (tile.win.title || "").length > 0 && width > 40 * tile.s
+        color: Qt.alpha(Theme.shadow, 0.72)
+        border.width: 1
+        border.color: Theme.line
+        visible: (tile.win.title || "").length > 0 && width > Tokens.s7 * tile.s
         opacity: tile.hot ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Motion.fast } }
 
         Text {
             id: label
             anchors.centerIn: parent
-            width: Math.min(implicitWidth, parent.width - 24 * tile.s)
+            width: Math.min(implicitWidth, parent.width - Tokens.s5 * tile.s)
             text: tile.win.title || ""
             elide: Text.ElideRight
             color: Theme.bright
             font.family: Theme.font
-            font.pixelSize: 12 * tile.s
+            font.pixelSize: Tokens.fSmall * tile.s
         }
     }
 
@@ -167,16 +171,20 @@ Item {
         }
     }
 
+    // close: a drawn cross on a dark disc that inverts to the bone plate under
+    // the pointer.
     Rectangle {
+        id: closeBtn
+        readonly property color ink: closeArea.containsMouse ? Theme.inkOnPlate : Theme.bright
         anchors.top: parent.top
         anchors.right: parent.right
-        anchors.margins: 8 * tile.s
-        width: 26 * tile.s
+        anchors.margins: Tokens.s2 * tile.s
+        width: Tokens.s5 * tile.s
         height: width
         radius: width / 2
-        color: closeArea.containsMouse ? Theme.brand : Theme.cardTop
+        color: closeArea.containsMouse ? Theme.plate : Qt.alpha(Theme.shadow, 0.72)
         border.width: 1
-        border.color: Theme.frameBorder
+        border.color: closeArea.containsMouse ? Theme.plate : Theme.lineStrong
         visible: tile.interactive
         opacity: tile.hot ? 1 : 0
         scale: tile.hot ? 1 : 0.6
@@ -184,13 +192,18 @@ Item {
         Behavior on scale { NumberAnimation { duration: Motion.fast; easing.type: Motion.easeExpo } }
         Behavior on color { ColorAnimation { duration: Motion.highlight } }
 
-        Text {
-            anchors.centerIn: parent
-            text: "✕"
-            color: Theme.bright
-            font.family: Theme.font
-            font.pixelSize: 12 * tile.s
-            font.weight: Font.DemiBold
+        Repeater {
+            model: [45, -45]
+            delegate: Rectangle {
+                required property var modelData
+                anchors.centerIn: parent
+                width: closeBtn.width * 0.42
+                height: Math.max(1.5, 1.5 * tile.s)
+                radius: height / 2
+                rotation: modelData
+                antialiasing: true
+                color: closeBtn.ink
+            }
         }
 
         MouseArea {
