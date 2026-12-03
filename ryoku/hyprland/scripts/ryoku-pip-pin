@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""ryoku-pip-pin: keep the browser's Picture-in-Picture video on every workspace,
+or not.
+
+  ryoku-pip-pin [tray]   the pin in the bar's tray; a left click flips it
+  ryoku-pip-pin on|off|toggle
+  ryoku-pip-pin status   prints "on" or "off"
+
+hypr/modules/pip.lua makes every PiP window float and, while this is on, pin.
+The state lives in $XDG_STATE_HOME/pip-pin/state ("on" or "off"; no file means
+on). After writing it, this calls the module's pip_pin_apply() through
+`hyprctl eval`, so PiP windows already open follow at once.
+
+The tray speaks StatusNotifierItem directly over D-Bus, not through
+AppIndicator, whose items only open a menu on a click and cannot take a plain
+left-click Activate. Its icon is drawn in the palette's colours
+($XDG_CACHE_HOME/ryoku/colors.json) and redrawn when the palette changes. A
+second `tray` exits quietly while one is running, so the login hook and a user
+service can both start it.
+"""
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+STATE_HOME = os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state")
+CACHE_HOME = os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache")
+STATE_DIR = os.path.join(STATE_HOME, "pip-pin")
+STATE_FILE = os.path.join(STATE_DIR, "state")
+ICON_DIR = os.path.join(CACHE_HOME, "pip-pin", "icons")
+COLORS_FILE = os.path.join(CACHE_HOME, "ryoku", "colors.json")
+
+GUARD_NAME = "dev.ryoku.PipPin"
+ITEM_PATH = "/StatusNotifierItem"
+SNI_IFACE = "org.kde.StatusNotifierItem"
+WATCHER = "org.kde.StatusNotifierWatcher"
+
+TITLE = "Picture-in-Picture"
+TIP_ON = "On every workspace. Click to keep it on one workspace."
+TIP_OFF = "Stays on one workspace. Click to show it on every workspace."
+
+# Pin glyph on a 24x24 grid: a cap, a flared body and a needle.
+PIN_PATH = ("M8 3.5h8a1 1 0 0 1 0 2h-1v4.2l2.6 2.6a1 1 0 0 1 .4.8v.9a.5.5 0 0 1-.5.5"
+            "H6.5a.5.5 0 0 1-.5-.5v-.9a1 1 0 0 1 .4-.8L9 9.7V5.5H8a1 1 0 0 1 0-2z")
+NEEDLE = '<rect x="11.25" y="13" width="1.5" height="7.5" rx=".75" fill="{c}"/>'
+
+SNI_XML = """
+<node>
+  <interface name="org.kde.StatusNotifierItem">
+    <property name="Category" type="s" access="read"/>
+    <property name="Id" type="s" access="read"/>
+    <property name="Title" type="s" access="read"/>
+    <property name="Status" type="s" access="read"/>
+    <property name="WindowId" type="i" access="read"/>
+    <property name="IconName" type="s" access="read"/>
+    <property name="IconThemePath" type="s" access="read"/>
+    <property name="IconPixmap" type="a(iiay)" access="read"/>
+    <property name="OverlayIconName" type="s" access="read"/>
+    <property name="OverlayIconPixmap" type="a(iiay)" access="read"/>
+    <property name="AttentionIconName" type="s" access="read"/>
+    <property name="AttentionIconPixmap" type="a(iiay)" access="read"/>
+    <property name="AttentionMovieName" type="s" access="read"/>
+    <property name="ToolTip" type="(sa(iiay)ss)" access="read"/>
+    <property name="ItemIsMenu" type="b" access="read"/>
+    <property name="Menu" type="o" access="read"/>
+    <method name="ContextMenu"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
+    <method name="Activate"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
+    <method name="SecondaryActivate"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
+    <method name="Scroll"><arg name="delta" type="i" direction="in"/><arg name="orientation" type="s" direction="in"/></method>
+    <signal name="NewTitle"/>
+    <signal name="NewIcon"/>
+    <signal name="NewAttentionIcon"/>
+    <signal name="NewOverlayIcon"/>
+    <signal name="NewToolTip"/>
+    <signal name="NewStatus"><arg name="status" type="s"/></signal>
+  </interface>
+</node>
+"""
+
+
+# ---- state ------------------------------------------------------------------
+
+def read_state():
+    try:
+        with open(STATE_FILE) as f:
+            return f.readline().strip() != "off"
+    except OSError:
+        return True
+
+
+def write_state(on):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    tmp = STATE_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        f.write("on\n" if on else "off\n")
+    os.replace(tmp, STATE_FILE)
+
+
+def apply_to_compositor():
+    """Let pip.lua enable or disable its rule and (un)pin open PiP windows."""
+    try:
+        subprocess.run(["hyprctl", "eval", "if pip_pin_apply then pip_pin_apply() end"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def set_state(on):
+    write_state(on)
+    apply_to_compositor()
+
+
+# ---- icon -------------------------------------------------------------------
+
+def palette():
+    try:
+        with open(COLORS_FILE) as f:
+            c = json.load(f)
+        return c.get("onSurface", "#c0caf5"), c.get("outline", "#9aa5ce")
+    except (OSError, ValueError):
+        return "#c0caf5", "#9aa5ce"
+
+
+def icon_svg(on):
+    ink, dim = palette()
+    head = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
+    if on:  # upright and filled: pinned
+        return f'{head}<path d="{PIN_PATH}" fill="{ink}"/>{NEEDLE.format(c=ink)}</svg>'
+    # tilted, outlined and dimmer: loose
+    return (f'{head}<g transform="rotate(40 12 12)">'
+            f'<path d="{PIN_PATH}" fill="none" stroke="{dim}" stroke-width="1.4" stroke-linejoin="round"/>'
+            f'{NEEDLE.format(c=dim)}</g></svg>')
+
+
+def ensure_icon(on):
+    """Write this state's icon in the current palette. The name carries a hash
+    so the tray never shows a cached icon in the old colours."""
+    svg = icon_svg(on)
+    prefix = "pip-pin-%s-" % ("on" if on else "off")
+    name = prefix + hashlib.sha1(svg.encode()).hexdigest()[:8]
+    os.makedirs(ICON_DIR, exist_ok=True)
+    path = os.path.join(ICON_DIR, name + ".svg")
+    if not os.path.exists(path):
+        for old in os.listdir(ICON_DIR):
+            if old.startswith(prefix):
+                os.unlink(os.path.join(ICON_DIR, old))
+        with open(path, "w") as f:
+            f.write(svg)
+    return name
+
+
+# ---- tray -------------------------------------------------------------------
+
+def run_tray():
+    try:
+        import gi
+        gi.require_version("Gio", "2.0")
+        from gi.repository import Gio, GLib
+    except (ImportError, ValueError):
+        print("ryoku-pip-pin: the tray needs python-gobject", file=sys.stderr)
+        return 1
+
+    conn = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+
+    def request_name(name):
+        reply = conn.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                               "RequestName", GLib.Variant("(su)", (name, 4)),  # 4: DO_NOT_QUEUE
+                               GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, -1, None)
+        return reply.unpack()[0] == 1  # 1: PRIMARY_OWNER
+
+    if not request_name(GUARD_NAME):
+        return 0  # already running
+
+    item_name = "org.kde.StatusNotifierItem-%d-1" % os.getpid()
+    state = {"on": read_state()}
+    state["icon"] = ensure_icon(state["on"])
+
+    def get_property(_conn, _sender, _path, _iface, prop):
+        tip = TIP_ON if state["on"] else TIP_OFF
+        return {
+            "Category": GLib.Variant("s", "ApplicationStatus"),
+            "Id": GLib.Variant("s", "pip-pin"),
+            "Title": GLib.Variant("s", TITLE),
+            "Status": GLib.Variant("s", "Active"),
+            "WindowId": GLib.Variant("i", 0),
+            "IconName": GLib.Variant("s", state["icon"]),
+            "IconThemePath": GLib.Variant("s", ICON_DIR),
+            "IconPixmap": GLib.Variant("a(iiay)", []),
+            "OverlayIconName": GLib.Variant("s", ""),
+            "OverlayIconPixmap": GLib.Variant("a(iiay)", []),
+            "AttentionIconName": GLib.Variant("s", ""),
+            "AttentionIconPixmap": GLib.Variant("a(iiay)", []),
+            "AttentionMovieName": GLib.Variant("s", ""),
+            "ToolTip": GLib.Variant("(sa(iiay)ss)", (state["icon"], [], TITLE, tip)),
+            "ItemIsMenu": GLib.Variant("b", False),
+            "Menu": GLib.Variant("o", "/NO_DBUSMENU"),
+        }.get(prop)
+
+    def refresh():
+        state["on"] = read_state()
+        icon = ensure_icon(state["on"])
+        if icon != state["icon"]:
+            state["icon"] = icon
+            for sig in ("NewIcon", "NewToolTip"):
+                conn.emit_signal(None, ITEM_PATH, SNI_IFACE, sig, None)
+
+    def call(_conn, _sender, _path, _iface, method, _params, invocation):
+        if method == "Activate":
+            set_state(not state["on"])
+            refresh()
+        invocation.return_value(None)
+
+    def register(_conn, _name, _owner):
+        conn.call(WATCHER, "/StatusNotifierWatcher", WATCHER, "RegisterStatusNotifierItem",
+                  GLib.Variant("(s)", (item_name,)), None, Gio.DBusCallFlags.NONE, -1, None, None)
+
+    # The state file (flipped by `on`/`off`/`toggle` too) and the palette are
+    # rewritten in bursts: redraw once a change settles.
+    timer = {"id": 0}
+
+    def settled():
+        timer["id"] = 0
+        refresh()
+        return False
+
+    def changed(*_):
+        if timer["id"]:
+            GLib.source_remove(timer["id"])
+        timer["id"] = GLib.timeout_add(300, settled)
+
+    monitors = []
+    for path in (STATE_FILE, COLORS_FILE):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        mon = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.NONE, None)
+        mon.connect("changed", changed)
+        monitors.append(mon)
+
+    node = Gio.DBusNodeInfo.new_for_xml(SNI_XML)
+    conn.register_object(ITEM_PATH, node.interfaces[0], call, get_property, None)
+    request_name(item_name)
+    # The shell is the watcher: register now and again whenever it restarts.
+    Gio.bus_watch_name_on_connection(conn, WATCHER, Gio.BusNameWatcherFlags.NONE, register, None)
+    apply_to_compositor()  # PiP windows already open follow the saved state
+    GLib.MainLoop().run()
+    return 0
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else "tray"
+    if cmd == "tray":
+        return run_tray()
+    if cmd in ("on", "off"):
+        set_state(cmd == "on")
+    elif cmd == "toggle":
+        set_state(not read_state())
+    elif cmd == "status":
+        print("on" if read_state() else "off")
+    else:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

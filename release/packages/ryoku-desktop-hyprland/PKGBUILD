@@ -42,6 +42,8 @@ depends=(
   # night-light backend: warms the screen over Hyprland's CTM, so it is the
   # Hyprland variant's to ship and reclaim (ryoku-cmd-nightlight, pill Super+U).
   'hyprsunset'
+  # ryoku-pip-pin: the Picture-in-Picture pin in the tray speaks D-Bus through Gio.
+  'python-gobject'
 )
 provides=('ryoku-desktop-compositor')
 # deliberately not exclusive: both variants may be installed, so a switch is a
